@@ -1,53 +1,54 @@
-
-
 {% extends 'main/base.html' %}
+{% load crispy_forms_tags %}
 
-{% block title %}
- List of all products
-{% endblock %}
-
-{% block headline %}  
-<h1>Create a list of products</h1>
-{% endblock %}
+{% block title %}Create Product List - Northwind{% endblock %}
 
 {% block content %}
-<form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit" name="action" value="add">Add</button>
-    <button type="submit" name="action" value="save">Save List</button>
-</form>
+<h1 class="mt-3"><i class="bi bi-list-ul"></i> Create a Product List</h1>
+<hr>
 
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="post">
+            {% csrf_token %}
+            {{ form|crispy }}
+            <div class="mt-3">
+                <button type="submit" name="action" value="add" class="btn btn-primary">
+                    <i class="bi bi-plus-circle"></i> Add Product
+                </button>
+                <button type="submit" name="action" value="save" class="btn btn-success">
+                    <i class="bi bi-save"></i> Save List
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if selected_products %}
 <h2>Selected Products</h2>
-<table>
-    <thead>
+<table class="table table-striped table-hover datatable">
+    <thead class="table-dark">
         <tr>
             <th>ID</th>
             <th>Product Name</th>
             <th>Unit Price</th>
-            <th>Units in Stock</th>
-            <th>Company Name</th>
-            <th>Category Name</th>
+            <th>In Stock</th>
+            <th>Supplier</th>
+            <th>Category</th>
         </tr>
     </thead>
     <tbody>
-        {% for product in selected_products %}
+        {% for p in selected_products %}
         <tr>
-            <td>{{ product.product_id }}</td>
-            <td>{{ product.product_name }}</td>
-            <td>{{ product.unit_price }}</td>
-            <td>{{ product.units_in_stock }}</td>
-            <td>{{ product.supplier_id.company_name }}</td>
-            <td>{{ product.category_id.category_name }}</td>
+            <td>{{ p.product_id }}</td>
+            <td>{{ p.product_name }}</td>
+            <td>${{ p.unit_price }}</td>
+            <td>{{ p.units_in_stock }}</td>
+            <td>{{ p.supplier|default:"-" }}</td>
+            <td>{{ p.category|default:"-" }}</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
-
-
-  {% for message in messages %}
-      <p id="messages">{{ message }}</p>
-  {% endfor %}
-  
-  
-	{% endblock %}
+{% endif %}
+{% endblock %}

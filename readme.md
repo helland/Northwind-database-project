@@ -1,262 +1,216 @@
-# Northwind - A database problem to learn Django
+# Northwind Database Explorer
 
-This is an introductory project I started to teach myself Django. It includes a fully populated database that can be found [here](https://github.com/pthom/northwind_psql) that I've used to create an example website for handling said data. After spending a week and a half on example exercises and guides (mostly [W3schools](https://www.w3schools.com/django/index.php) and [Tech with tim](https://www.techwithtim.net/tutorials/django)), I spend this week coding the project found here. 
-
+A Django web application for exploring and analyzing the classic [Northwind database](https://github.com/pthom/northwind_psql). Features interactive DataTables, user authentication, custom product lists, and 8 statistics/analytics pages.
 
 ## Table of Contents
 
-- [Introduction](#introduction)
 - [Features](#features)
+- [Tech Stack](#tech-stack)
 - [Installation](#installation)
-- [Usage](#usage)
-- [Code Structure](#code-structure)
-- [Improvements](#improvements)
-- [License](#license) 
-
-
-## Introduction
-
-This project is a Django-based web application that utilizes the Northwind database. It serves as a learning platform for Django, demonstrating how to connect to a database, create views, handle user authentication, and implement various functionalities for data display and manipulation. The application provides basic CRUD (Create, Read, Update, Delete) operations, user authentication, and custom list creation features.
+- [Running Tests](#running-tests)
+- [Project Structure](#project-structure)
+- [Pages & Routes](#pages--routes)
+- [Architecture](#architecture)
+- [License](#license)
 
 ## Features
 
--   **Database Integration:** Uses the Northwind database as a populated example.
--   **User Authentication:** Includes user registration, login, and logout functionalities.
--   **Data Display:** Displays data from various tables (orders, suppliers, products, categories, customers, employees, shippers) in a user-friendly format.
--   **Admin Interface:** Django's built-in admin interface is available for managing data.
--   **Custom Product Lists:** Users can create and save custom product lists.
--   **User-Specific Product Lists:** Users can view and manage their own created product lists.
--   **Basic Data Views:** Displays information for various tables like suppliers, products, shippers, and customers.
--   **Employee and Customer Views:** Restricted views for logged in users to see employee, order and customer information.
--   **Misc Functions:** A place for functions that are not yet fully implemented or linked to.
--   **Account Management:** Users can access their product lists through the account section.
+- **Interactive DataTables** — all data views use [DataTables](https://datatables.net/) with search, sort, and pagination
+- **Bootstrap 5 UI** — responsive navbar, cards, badges, and mobile-friendly layout
+- **User Authentication** — registration, login/logout with crispy forms
+- **Data Browsing** — products, suppliers, categories, shippers, customers, employees, orders, demographics
+- **Custom Product Lists** — authenticated users can build, save, and review product collections
+- **8 Statistics Pages** (login required):
+  - Employee sales performance
+  - Sales by category
+  - Vendor/supplier revenue
+  - Monthly sales trends
+  - Average order value per customer
+  - Delivery times per shipper
+  - Top-selling products
+  - Inventory summary with reorder status
+- **Service Layer** — all complex ORM queries encapsulated in `services.py`
+- **TOML Configuration** — secrets and database credentials in `config.toml` (not committed)
+- **110 Automated Tests** — models, forms, URLs, views, services, analytics
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Framework | Django 6.0 |
+| Database | PostgreSQL (Northwind) + SQLite (tests) |
+| Frontend | Bootstrap 5.3, jQuery 3.7, DataTables 2.0, Bootstrap Icons |
+| Forms | django-crispy-forms + crispy-bootstrap5 |
+| Config | TOML |
+| Static assets | Served locally (no CDN dependencies) |
 
 ## Installation
 
-**1. Repository:**
+### 1. Clone the repository
 
 ```bash
-git clone [https://github.com/helland/Northwind-database-project.git](https://www.google.com/search?q=https://github.com/helland/Northwind-database-project.git)
+git clone https://github.com/helland/Northwind-database-project.git
 cd Northwind-database-project
 ```
 
-**2. Create a virtual environment (recommended):**
+### 2. Create a virtual environment
 
 ```bash
-python -m venv venv
-source venv/bin/activate  # On macOS and Linux
-venv\Scripts\activate  # On Windows
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
-**3. Install the required packages:**
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
-
-
 ```
 
-**4. Database Setup:**
+### 4. Set up PostgreSQL
 
--   Ensure you have PostgreSQL installed and running.
--   Create a database named northwind.
--   Restore the Northwind database from the provided SQL file (available in the linked GitHub repository).
--   Update the DATABASES setting in northwind/settings.py with your database credentials.
+Ensure PostgreSQL is running, then create and populate the Northwind database:
 
+```bash
+createdb northwind
+psql northwind < northwind.sql   # from https://github.com/pthom/northwind_psql
+```
 
-**5. Run Migrations:**
+### 5. Configure `config.toml`
+
+Create `config.toml` in the project root:
+
+```toml
+[django]
+secret_key = "your-secret-key-here"
+debug = true
+allowed_hosts = ["localhost", "127.0.0.1"]
+
+[database]
+engine = "django.db.backends.postgresql"
+name = "northwind"
+user = "postgres"
+password = "your-password"
+host = "localhost"
+port = "5432"
+```
+
+### 6. Run migrations
 
 ```bash
 python manage.py migrate
 ```
 
-**6. Create a Superuser:**
+### 7. Create a superuser (optional)
 
-```Bash
-
+```bash
 python manage.py createsuperuser
-
 ```
 
-**7. Run the Development Server:**
+### 8. Start the development server
 
-```Bash
-
+```bash
 python manage.py runserver
 ```
 
+Open http://127.0.0.1:8000/ in your browser.
 
-## Usage
+## Running Tests
 
-* Open your web browser and navigate to http://127.0.0.1:8000/.
-* Use the login/sign-up links to create an account or log in.
-* Navigate through the various links to explore the data.
+Tests use an in-memory SQLite database, so PostgreSQL is **not** required:
 
-![Front page](img/frontpage.png)
+```bash
+python manage.py test main account --settings=northwind.test_settings -v2
+```
 
-* Create custom product lists via the "misc" page.
+## Project Structure
 
-![Create list](img/listcreation.png)
-
-
-* View user-specific product lists via the "account" page.
-* Use the admin interface (/admin/) to manage data.
-
-
-## Code Structure
+```
 Northwind-database-project/
-
-├── northwind/
-
-│   ├── __init__.py
-
-│   ├── asgi.py
-
-│   ├── settings.py
-
-│   ├── urls.py
-
-│   └── wsgi.py
-
-├── main/
-
-│   ├── __init__.py
-
-│   ├── admin.py
-
-│   ├── apps.py
-
-│   ├── migrations/
-
-│   ├── templates/
-
-|	&emsp;&emsp;	├── main/
-
-|	&emsp;&emsp;&emsp;&emsp;		├── base.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── categories_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── custormer_demograpgics_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── customers_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── employees_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── home.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── misc.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── order_detals_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── orders_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── product_selection_success.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── prouct_selection.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── products_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── shippers_view.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		└── suppliers_view.html	
-
-|	&emsp;&emsp;	├── registration/
-
-|	&emsp;&emsp;&emsp;&emsp;		├── login.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		├── logout.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		└── sign_up.html	
-
-│   ├── static/
-
-|	&emsp;&emsp;	└── style.css
-
-│   ├── __init__.py
-
-│   ├── apps.py
-
-│   ├── admin.py
-
-│   ├── models.py
-
-│   ├── tests.py
-
-│   ├── urls.py
-
-│   └── views.py
-
-├── account/
-
-│   ├── migrations/
-
-│   ├── templates/
-
-|	&emsp;&emsp;	├── account/
-
-|	&emsp;&emsp;&emsp;&emsp;		├── product_list_detail.html	
-
-|	&emsp;&emsp;&emsp;&emsp;		└── product_lists.html	
-
-│   ├── __init__.py
-
-│   ├── models.py
-
-│   ├── apps.py
-
-│   ├── admin.py
-
-│   ├── tests.py
-
-│   ├── urls.py
-
-│   └── views.py
-
-├── venv/
-
+├── config.toml                  # Database & secret config (not committed)
 ├── manage.py
-
 ├── requirements.txt
+├── northwind/                   # Project settings & root URL config
+│   ├── settings.py
+│   ├── test_settings.py         # SQLite test overrides
+│   ├── test_runner.py           # Forces managed=True for test DB
+│   ├── urls.py
+│   └── wsgi.py
+├── main/                        # Primary application
+│   ├── models.py                # 16 models (12 unmanaged Northwind + 2 managed)
+│   ├── services.py              # Service layer (all ORM queries)
+│   ├── views.py                 # Thin views delegating to services
+│   ├── forms.py                 # Register, Login, ProductSelection forms
+│   ├── admin.py                 # Admin registration for all models
+│   ├── urls.py                  # All routes
+│   ├── tests.py                 # 100+ tests
+│   ├── static/
+│   │   ├── style.css
+│   │   └── libs/                # Local Bootstrap, jQuery, DataTables, Icons
+│   └── templates/
+│       ├── main/                # Data views, home, product selection
+│       │   └── statistics/      # 9 statistics templates
+│       └── registration/        # Login, sign-up
+├── account/                     # User product list management
+│   ├── views.py
+│   ├── urls.py
+│   ├── tests.py
+│   └── templates/account/       # Product list views
+└── productionfiles/             # collectstatic output
+```
 
-└── README.md
+## Pages & Routes
 
-* northwind/: Contains the project's settings and main URLs.
-* main/: Contains the main application logic, views, models, and URLs.
-* account/: Contains the account related logic, specifically user product lists.
-* venv/: The virtual environment.
-* manage.py: Django's command-line utility.
-* requirements.txt: Lists the project's dependencies.
+### Public (no login required)
 
-## Improvements
-As this project was canceled before it was finished, the improvements that can be made are numerous. I will only list the functions that were not implemented yet, but asked for in the problem text.
+| URL | Page |
+|-----|------|
+| `/` | Home / dashboard |
+| `/products/` | All products with supplier & category |
+| `/suppliers/` | Supplier directory |
+| `/categories/` | Product categories |
+| `/shippers/` | Shipping companies |
+| `/login/` | Login |
+| `/sign-up/` | Registration |
 
+### Authenticated
 
-* Employees: Retrieve employee number, name, position, and hire date. Use JOIN to combine data from Employee and Orders. Use GROUP BY to find which employees have sold the most and the least. 
+| URL | Page |
+|-----|------|
+| `/orders/` | Order details with line items |
+| `/customers/` | Customer directory |
+| `/employees/` | Employee listing |
+| `/demographics/` | Customer demographics |
+| `/create-product-list/` | Build a product collection |
+| `/save-product-list/` | Save the current list |
+| `/account/product-lists/` | My saved lists |
+| `/account/product-lists/list-details/<id>/` | List detail view |
 
+### Statistics (authenticated)
 
-* Inventory and sales statistics: Retrieve information about inventory and the number of units sold for each item. Use GROUP BY to aggregate data and show which items are selling the most. 
+| URL | Page |
+|-----|------|
+| `/statistics/` | Analytics dashboard |
+| `/statistics/employee-sales/` | Revenue per employee |
+| `/statistics/sales-by-category/` | Revenue per category |
+| `/statistics/vendor-revenue/` | Revenue per supplier |
+| `/statistics/monthly-sales/` | Monthly sales trends |
+| `/statistics/avg-order-value/` | Avg order value per customer |
+| `/statistics/delivery-times/` | Avg delivery time per shipper |
+| `/statistics/top-products/` | Top 20 products by revenue |
+| `/statistics/inventory/` | Inventory & reorder status |
 
+## Architecture
 
-* Sales by category: Find how many products have been sold within each category using JOIN and GROUP BY. Vendor revenue: Find which vendors generate the most revenue, based on sales of their products. 
+```
+Request → URL router → View (thin) → Service layer → ORM → PostgreSQL
+                         ↓
+                      Template (Bootstrap 5 + DataTables)
+```
 
-
-**Optional additional queries:** 
-* Monthly sales: Find how much sales have been made each month. Average order value per customer: Find the average earnings of each order and customer. 
-
-
-* Delivery times per carrier: Find the average delivery time for each carrier (calculated as the difference between the order date and the delivery date). 
-
-
-* Demand Over Time: Analyze how demand for different products has changed over time (use time-based SQL queries) 
-
-
-* Analyze Seasonal Sales Trends: Use monthly and quarterly queries to identify seasonal peaks in product sales. (Which seasons/months sell the most and which months sell the least). 
-
-
-* Compare Prices and Sales: Compare average prices for products with sales data to see if there is a correlation between the price of a product and how much it sells. 
-
-
-* Lastly, make the site actually look good with proper styling and UI improvements
+- **Models** map to the pre-existing Northwind PostgreSQL tables (`managed = False`). Only `ProductList` and `ProductListEntry` are Django-managed.
+- **Services** (`services.py`) encapsulate all complex queries — aggregations, joins, annotations — keeping views thin.
+- **Templates** use a shared `base.html` with Bootstrap 5 navbar, local static assets, and automatic DataTables initialization on any table with the `.datatable` CSS class.
 
 ## License
-	public domain	
+
+Public domain

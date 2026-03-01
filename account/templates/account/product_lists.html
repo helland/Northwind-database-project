@@ -1,24 +1,38 @@
 {% extends "main/base.html" %}
 
-{% block title %}Lists of products {% endblock %}
-
-{% block headline %}  
-<h1>Your product lists</h1>
-{% endblock %}
+{% block title %}My Product Lists - Northwind{% endblock %}
 
 {% block content %}
-{% if product_lists %}
-    <ul>
-        {% for product_list in product_lists %}
-            <li>
-                <strong>{{ product_list.name }}</strong> - Created on {{ product_list.created_at|date:"F j, Y" }}
-                <br>
-                <a href="{% url 'product-list-details' product_list.product_list_id %}">View Details</a>
-            </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p>You have no product lists yet.</p>
-{% endif %}
+<h1 class="mt-3"><i class="bi bi-list-ul"></i> Your Product Lists</h1>
+<hr>
 
+{% if product_lists %}
+<table class="table table-striped table-hover datatable">
+    <thead class="table-dark">
+        <tr>
+            <th>List Name</th>
+            <th>Created</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for pl in product_lists %}
+        <tr>
+            <td>{{ pl.name }}</td>
+            <td>{{ pl.created_at|date:"F j, Y" }}</td>
+            <td>
+                <a href="{% url 'product-list-details' pl.product_list_id %}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-eye"></i> View
+                </a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="alert alert-info">
+    <i class="bi bi-info-circle"></i> You have no product lists yet.
+    <a href="{% url 'create-product-list' %}">Create one now</a>.
+</div>
+{% endif %}
 {% endblock %}

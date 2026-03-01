@@ -1,31 +1,45 @@
+"""Forms for the Northwind main application."""
+
+from __future__ import annotations
+
 from django import forms
-#from django.contrib.auth import login, authenticate
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
-from .models import Products
+
+from .models import Product
 
 
-
-#class CreateNewList(forms.Form):
-#    name = forms.CharField(label="Name", max_length=200)
-#    check = forms.BooleanField(label="completed", required=False)
-    
-    
 class RegisterForm(UserCreationForm):
+    """User registration with required email field."""
+
     email = forms.EmailField(required=True)
-    
+
     class Meta:
         model = User
         fields = ["username", "email", "password1", "password2"]
 
 
 class LoginForm(forms.Form):
-    username = forms.CharField(max_length=150, widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Username'}))
-    password = forms.CharField(widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Password'}))
-    
+    """Simple username / password login."""
+
+    username = forms.CharField(
+        max_length=150,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Username"}),
+    )
+    password = forms.CharField(
+        widget=forms.PasswordInput(attrs={"class": "form-control", "placeholder": "Password"}),
+    )
+
 
 class ProductSelectionForm(forms.Form):
-    product = forms.ModelChoiceField(queryset=Products.objects.all(), empty_label="Select a product")
-    list_name = forms.CharField(max_length=255, required=False, label="list_name")
-    
-    
+    """Select a product and optional list name when building a product list."""
+
+    product = forms.ModelChoiceField(
+        queryset=Product.objects.all(),
+        empty_label="Select a product",
+    )
+    list_name = forms.CharField(
+        max_length=255,
+        required=False,
+        label="List name",
+    )
