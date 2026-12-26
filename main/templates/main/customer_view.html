@@ -1,0 +1,21 @@
+{% extends 'main/base.html' %}
+
+{% block title %}{{ customer.company_name }} - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3"><i class="bi bi-people"></i> {{ customer.company_name }}</h1>
+<hr>
+
+<div class="card mb-4">
+    <div class="card-body">{% include 'main/includes/contact.html' with company=customer %}</div>
+</div>
+
+{% include 'main/includes/key_figures.html' %}
+
+<h2 class="h4">Orders</h2>
+{% if orders %}
+{% include 'main/includes/orders_table.html' with without_customer=True %}
+{% else %}
+<div class="alert alert-info">This customer hasn't ordered anything yet.</div>
+{% endif %}
+{% endblock %}

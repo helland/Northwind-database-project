@@ -1,0 +1,17 @@
+{# Contact details of a customer or supplier. Needs: company #}
+<dl class="row mb-0">
+    <dt class="col-sm-4">Contact</dt>
+    <dd class="col-sm-8">
+        {{ company.contact_name|default:"-" }}{% if company.contact_title %}, {{ company.contact_title }}{% endif %}
+    </dd>
+    <dt class="col-sm-4">Address</dt>
+    <dd class="col-sm-8">
+        {{ company.address|default:"-" }}<br>
+        {{ company.postal_code|default:"" }} {{ company.city|default:"" }} {{ company.region|default:"" }}<br>
+        {{ company.country|default:"" }}
+    </dd>
+    <dt class="col-sm-4">Phone</dt>
+    <dd class="col-sm-8">{{ company.phone|default:"-" }}</dd>
+    <dt class="col-sm-4">Fax</dt>
+    <dd class="col-sm-8">{{ company.fax|default:"-" }}</dd>
+</dl>

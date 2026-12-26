@@ -1,16 +1,27 @@
-"""Admin configuration for Northwind models."""
+"""
+Admin configuration for Northwind models.
+
+``OrderDetail``, ``CustomerCustomerDemo`` and ``EmployeeTerritory`` are missing on purpose. Their
+tables have a primary key of two columns, which Django's admin can't handle, not even as an inline:
+the page shows, but saving it fails. ``OrderAdmin`` shows the order lines as a read-only field.
+"""
+
+from __future__ import annotations
 
 from django.contrib import admin
+from django.http import HttpRequest
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import SafeString
 
+from . import formats
+from .forms import AdminSignInForm
 from .models import (
     Category,
     Customer,
-    CustomerCustomerDemo,
     CustomerDemographic,
     Employee,
-    EmployeeTerritory,
     Order,
-    OrderDetail,
+    PlacedOrder,
     Product,
     ProductList,
     ProductListEntry,
@@ -20,6 +31,8 @@ from .models import (
     Territory,
     UsState,
 )
+
+admin.site.login_form = AdminSignInForm
 
 
 @admin.register(Supplier)
@@ -38,6 +51,7 @@ class CategoryAdmin(admin.ModelAdmin):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = ("product_id", "product_name", "supplier", "category", "unit_price", "units_in_stock", "discontinued")
+    list_select_related = ("supplier", "category")
     search_fields = ("product_name",)
     list_filter = ("category", "discontinued")
 
@@ -58,13 +72,33 @@ class EmployeeAdmin(admin.ModelAdmin):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = ("order_id", "customer", "employee", "order_date", "shipped_date", "ship_via")
+    list_select_related = ("customer", "employee", "ship_via")
     search_fields = ("order_id",)
     list_filter = ("ship_via",)
+    readonly_fields = ("order_lines",)
+
+    @admin.display(description="Order lines")
+    def order_lines(self, order: Order) -> SafeString:
+        lines = order.details.select_related("product")
+        rows = ((line.quantity, line.product, formats.money(line.line_total)) for line in lines)
+        return format_html("<ul>{}</ul>", format_html_join("", "<li>{} x {}, {}</li>", rows))
 
 
-@admin.register(OrderDetail)
-class OrderDetailAdmin(admin.ModelAdmin):
-    list_display = ("order", "product", "unit_price", "quantity", "discount")
+@admin.register(PlacedOrder)
+class PlacedOrderAdmin(admin.ModelAdmin):
+    """Shows who placed what. Orders are cancelled on the site, which puts the stock back."""
+
+    list_display = ("order", "placed_by", "placed_at")
+    list_select_related = ("order", "placed_by")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: PlacedOrder | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: PlacedOrder | None = None) -> bool:
+        return False
 
 
 @admin.register(Shipper)
@@ -77,11 +111,6 @@ class CustomerDemographicAdmin(admin.ModelAdmin):
     list_display = ("customer_type_id", "customer_desc")
 
 
-@admin.register(CustomerCustomerDemo)
-class CustomerCustomerDemoAdmin(admin.ModelAdmin):
-    list_display = ("customer", "customer_type")
-
-
 @admin.register(Region)
 class RegionAdmin(admin.ModelAdmin):
     list_display = ("region_id", "region_description")
@@ -90,11 +119,6 @@ class RegionAdmin(admin.ModelAdmin):
 @admin.register(Territory)
 class TerritoryAdmin(admin.ModelAdmin):
     list_display = ("territory_id", "territory_description", "region")
-
-
-@admin.register(EmployeeTerritory)
-class EmployeeTerritoryAdmin(admin.ModelAdmin):
-    list_display = ("employee", "territory")
 
 
 @admin.register(UsState)
@@ -111,4 +135,5 @@ class ProductListAdmin(admin.ModelAdmin):
 
 @admin.register(ProductListEntry)
 class ProductListEntryAdmin(admin.ModelAdmin):
-    list_display = ("entry_id", "product_list", "product")
+    list_display = ("entry_id", "product_list", "product", "quantity")
+    list_select_related = ("product_list__user", "product")

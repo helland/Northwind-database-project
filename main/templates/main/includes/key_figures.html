@@ -1,0 +1,16 @@
+{# The numbers at the top of a page. Needs: figures #}
+<div class="row row-cols-2 row-cols-lg-4 g-3 mb-4">
+    {% for figure in figures %}
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted">
+                    {% if figure.url %}<a class="stretched-link" href="{{ figure.url }}">{{ figure.label }}</a>{% else %}{{ figure.label }}{% endif %}
+                </div>
+                <div class="key-figure">{{ figure.value }}</div>
+                {% if figure.note %}<div class="small text-muted">{{ figure.note }}</div>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>

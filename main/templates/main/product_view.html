@@ -1,0 +1,89 @@
+{% extends 'main/base.html' %}
+{% load crispy_forms_tags northwind %}
+
+{% block title %}{{ product.product_name }} - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3">
+    <i class="bi bi-box-seam"></i> {{ product.product_name }}
+    <small class="fs-5">{{ product.stock_status|badge }}</small>
+</h1>
+<hr>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Price</dt>
+                    <dd class="col-sm-8">{{ product.unit_price|money }}</dd>
+                    <dt class="col-sm-4">Package</dt>
+                    <dd class="col-sm-8">{{ product.quantity_per_unit|default:"-" }}</dd>
+                    <dt class="col-sm-4">Category</dt>
+                    <dd class="col-sm-8">{% if product.category %}<a href="{{ product.category.get_absolute_url }}">{{ product.category.category_name }}</a>{% else %}-{% endif %}</dd>
+                    <dt class="col-sm-4">Supplier</dt>
+                    <dd class="col-sm-8">{% if product.supplier %}<a href="{{ product.supplier.get_absolute_url }}">{{ product.supplier.company_name }}</a>{% else %}-{% endif %}</dd>
+                    <dt class="col-sm-4">In stock</dt>
+                    <dd class="col-sm-8">{{ product.units_in_stock|default_if_none:"-" }}</dd>
+                    <dt class="col-sm-4">On order</dt>
+                    <dd class="col-sm-8">{{ product.units_on_order|default_if_none:"-" }}</dd>
+                    <dt class="col-sm-4">Reorder level</dt>
+                    <dd class="col-sm-8 mb-0">{{ product.reorder_level|default_if_none:"-" }}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+    {% if user.is_authenticated %}
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5 card-title">Add to one of your lists</h2>
+                <form method="post" action="{% url 'add-to-product-list' product.product_id %}">
+                    {% csrf_token %}
+                    {{ list_form|crispy }}
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-plus-circle"></i> Add to list</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% if user.is_authenticated %}
+{% include 'main/includes/key_figures.html' %}
+
+<h2 class="h4">Latest orders</h2>
+{% if recent_lines %}
+<div class="table-responsive">
+    <table class="table table-striped compact-on-phone">
+        <thead class="table-dark">
+            <tr>
+                <th>Order</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th class="text-end">Quantity</th>
+                <th class="text-end d-none d-sm-table-cell">Unit price</th>
+                <th class="text-end">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for line in recent_lines %}
+            <tr>
+                <td><a href="{{ line.order.get_absolute_url }}">{{ line.order_id }}</a></td>
+                <td class="text-nowrap">{{ line.order.order_date|day }}</td>
+                <td>{% if line.order.customer %}<a href="{{ line.order.customer.get_absolute_url }}">{{ line.order.customer.company_name }}</a>{% else %}-{% endif %}</td>
+                <td class="text-end">{{ line.quantity }}</td>
+                <td class="text-end d-none d-sm-table-cell">{{ line.unit_price|money }}</td>
+                <td class="text-end">{{ line.line_total|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">Nobody has ordered this product yet.</div>
+{% endif %}
+{% else %}
+<p><a href="{% url 'login' %}?next={{ request.path }}">Sign in</a> to see the sales of this product.</p>
+{% endif %}
+{% endblock %}

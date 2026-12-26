@@ -1,0 +1,199 @@
+"""Tests for things that hold for every page: who may see it, links, files, queries and errors."""
+
+from __future__ import annotations
+
+from unittest import mock
+from urllib.parse import urljoin
+
+from django.contrib.auth.models import Group
+from django.db import connection
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from account.urls import urlpatterns as account_addresses
+
+from ..models import (
+    CustomerDemographic,
+    EmployeeTerritory,
+    ProductList,
+    ProductListEntry,
+    Region,
+    Territory,
+)
+from ..roles import create_roles
+from ..urls import urlpatterns as main_addresses
+from ..views.reports import REPORTS
+from .factories import (
+    create_customer,
+    create_employee,
+    create_line,
+    create_order,
+    create_product,
+    create_sales,
+    create_supplier,
+    create_user,
+)
+from .page_reader import read_files, read_links
+
+PUBLIC_PAGES = {
+    "home", "search", "products", "product", "suppliers", "supplier", "categories", "category",
+    "shippers", "login", "logout", "sign-up",
+}
+
+
+class AccessTest(TestCase):
+    def test_every_page_that_is_not_public_asks_a_visitor_to_sign_in(self):
+        members_only = [
+            page for page in main_addresses + account_addresses if page.name not in PUBLIC_PAGES
+        ]
+        self.assertGreater(len(members_only), 0)
+        for page in members_only:
+            address = reverse(page.name, kwargs=dict.fromkeys(page.pattern.converters, 1))
+            for method in ("get", "post"):
+                with self.subTest(page=page.name, method=method):
+                    response = getattr(self.client, method)(address)
+                    self.assertRedirects(response, f"/login/?next={address}")
+
+
+class LinksTest(TestCase):
+    """Follows every link on the site, the way a search engine does."""
+
+    @classmethod
+    def setUpTestData(cls):
+        create_sales()
+        cls.manager = create_user("manager", roles=("Sales", "Warehouse"))
+        region = Region.objects.create(region_id=1, region_description="Eastern")
+        territory = Territory.objects.create(
+            territory_id="01581", territory_description="Westboro", region=region
+        )
+        EmployeeTerritory.objects.create(employee_id=1, territory=territory)
+        favourites = ProductList.objects.create(user=cls.manager, name="Favourites")
+        ProductListEntry.objects.create(product_list=favourites, product_id=1)
+
+    def _follow_all_links(self) -> dict[str, int]:
+        """Every address that can be reached from the front page, with its answer."""
+        answers: dict[str, int] = {}
+        to_visit = ["/"]
+        while to_visit:
+            address = to_visit.pop()
+            response = self.client.get(address)
+            answers[address] = response.status_code
+            if response["Content-Type"].startswith("text/html"):
+                to_visit += {
+                    target
+                    for link in read_links(response)
+                    if not link.startswith("#")
+                    and (target := urljoin(address, link)).startswith("/")
+                    and target not in answers
+                } - set(to_visit)
+        return answers
+
+    def test_no_link_is_broken(self):
+        for user, pages in ((None, {"/products/4/", "/sign-up/"}), (self.manager, {"/orders/new/", "/orders/4/"})):
+            with self.subTest(user=user):
+                if user:
+                    self.client.force_login(user)
+                answers = self._follow_all_links()
+                self.assertLessEqual(pages, answers.keys())
+                self.assertEqual({page: answer for page, answer in answers.items() if answer != 200}, {})
+
+    def test_every_script_and_style_sheet_is_there(self):
+        self.client.force_login(self.manager)
+        files = {
+            file
+            for page in ("/", "/orders/new/", "/statistics/", "/statistics/inventory/")
+            for file in read_files(self.client.get(page))
+        }
+        self.assertIn("/static/charts.js", files)
+        for file in files:
+            with self.subTest(file=file):
+                self.assertEqual(self.client.get(file).status_code, 200)
+
+
+class QueriesTest(TestCase):
+    PAGES = (
+        "/products/", "/products/1/", "/suppliers/", "/suppliers/1/", "/categories/",
+        "/categories/1/", "/shippers/", "/search/?q=e", "/orders/", "/orders/1/", "/orders/new/",
+        "/customers/", "/customers/ALFKI/", "/demographics/", "/employees/", "/employees/1/",
+        "/organisation/", "/statistics/", "/account/product-lists/",
+        "/account/product-lists/list-details/1/",
+    )
+
+    @classmethod
+    def setUpTestData(cls):
+        create_sales()
+        cls.manager = create_user("manager", roles=("Sales", "Warehouse"))
+        cls.region = Region.objects.create(region_id=1, region_description="Eastern")
+        cls.product_list = ProductList.objects.create(product_list_id=1, user=cls.manager, name="First")
+        cls._add_rows("1")
+
+    @classmethod
+    def _add_rows(cls, number: str) -> None:
+        """One more of everything, next to what is there already."""
+        product = create_product(product_name=f"Gelée {number}", supplier=create_supplier())
+        customer = create_customer(customer_id=f"NEW{number}")
+        team_member = create_employee(reports_to_id=1)
+        for buyer in (customer.pk, "ALFKI"):
+            order = create_order(customer_id=buyer, employee=team_member, shipped_date=None)
+            create_line(order, product)
+        create_line(create_order(employee_id=1), product)
+        territory = Territory.objects.create(
+            territory_id=number, territory_description="Westboro", region=cls.region
+        )
+        for employee_id in (1, team_member.pk):
+            EmployeeTerritory.objects.create(employee_id=employee_id, territory=territory)
+        CustomerDemographic.objects.create(customer_type_id=number)
+        ProductListEntry.objects.create(product_list=cls.product_list, product=product)
+        ProductList.objects.create(user=cls.manager, name=f"Another {number}")
+
+    def _count_queries(self) -> dict[str, int]:
+        counts = {}
+        for address in (*self.PAGES, *(reverse(report.url_name) for report in REPORTS)):
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(self.client.get(address).status_code, 200)
+            counts[address] = len(queries)
+        return counts
+
+    def test_more_rows_do_not_mean_more_queries(self):
+        self.client.force_login(self.manager)
+        before = self._count_queries()
+        self._add_rows("2")
+        self._add_rows("3")
+        self.assertEqual(self._count_queries(), before)
+
+
+class ErrorPagesTest(TestCase):
+    def test_an_address_that_does_not_exist(self):
+        response = self.client.get("/nothing-here/")
+        self.assertContains(response, "There is nothing at this address.", status_code=404)
+        self.assertContains(response, "Suppliers", status_code=404)
+
+    def test_something_the_account_may_not_do(self):
+        self.client.force_login(create_user())
+        response = self.client.get("/orders/new/")
+        self.assertContains(response, "Your account doesn't have the right to do this.", status_code=403)
+
+    def test_a_crash_shows_a_page_that_does_not_need_the_database(self):
+        self.client.raise_request_exception = False
+        # No request makes a page crash, so the crash has to be put in
+        crash = mock.patch("main.views.pages.render", side_effect=RuntimeError)
+        with crash, self.assertLogs("django.request"), self.assertNumQueries(0):
+            response = self.client.get("/")
+        self.assertContains(response, "The site couldn't show this page.", status_code=500)
+
+
+class RolesTest(TestCase):
+    def _permissions(self, role: str) -> set[str]:
+        return set(Group.objects.get(name=role).permissions.values_list("codename", flat=True))
+
+    def test_the_roles_are_there_from_the_start(self):
+        self.assertEqual(self._permissions("Sales"), {"add_placedorder", "delete_placedorder"})
+        self.assertEqual(self._permissions("Warehouse"), {"change_placedorder"})
+
+    def test_an_update_keeps_what_an_administrator_changed(self):
+        Group.objects.get(name="Sales").permissions.get(codename="delete_placedorder").group_set.clear()
+        Group.objects.get(name="Warehouse").delete()
+        create_roles(using="default")
+        self.assertEqual(self._permissions("Sales"), {"add_placedorder"})
+        self.assertEqual(self._permissions("Warehouse"), {"change_placedorder"})

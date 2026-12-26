@@ -1,0 +1,50 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    name: SQLite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python manage.py test main account --settings=northwind.test_settings
+
+  postgresql:
+    name: PostgreSQL with the real tables
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: northwind
+          POSTGRES_PASSWORD: only-for-this-test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DJANGO_SETTINGS_MODULE: northwind.postgres_test_settings
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: only-for-this-test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Every change to a model has its migration
+        run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test main account

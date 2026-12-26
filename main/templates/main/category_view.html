@@ -1,0 +1,10 @@
+{% extends 'main/base.html' %}
+
+{% block title %}{{ category.category_name }} - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3"><i class="bi bi-tags"></i> {{ category.category_name }}</h1>
+{% if category.description %}<p class="text-muted">{{ category.description }}</p>{% endif %}
+<hr>
+{% include 'main/includes/products_table.html' with without_category=True %}
+{% endblock %}

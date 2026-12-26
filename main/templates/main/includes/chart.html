@@ -1,0 +1,10 @@
+{# One chart. charts.js reads the figures from the JSON block. Needs: chart. Optional: url #}
+<figure class="card card-body chart mb-0">
+    <figcaption class="fw-semibold mb-2">
+        {% if url %}<a href="{{ url }}">{{ chart.title }}</a>{% else %}{{ chart.title }}{% endif %}
+    </figcaption>
+    <div style="height: {{ chart.height }}px">
+        <canvas role="img" aria-label="Chart: {{ chart.title }}"></canvas>
+    </div>
+    {{ chart|json_script }}
+</figure>

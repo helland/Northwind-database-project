@@ -1,0 +1,10 @@
+{# An employee in the organisation chart, with everyone who reports to them. Needs: branch #}
+<li>
+    <a href="{{ branch.employee.get_absolute_url }}">{{ branch.employee.full_name }}</a>
+    <span class="text-muted">{{ branch.employee.title|default:"" }}</span>
+    {% if branch.reports %}
+    <ul>
+        {% for report in branch.reports %}{% include 'main/includes/branch.html' with branch=report %}{% endfor %}
+    </ul>
+    {% endif %}
+</li>

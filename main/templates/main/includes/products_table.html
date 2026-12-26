@@ -1,0 +1,40 @@
+{# A table with one row per product. Needs: products. Optional: without_supplier, without_category #}
+{% load northwind %}
+<table class="table table-striped table-hover datatable">
+    <thead class="table-dark">
+        <tr>
+            <th class="nowrap">ID</th>
+            <th data-priority="1">Name</th>
+            {% if not without_supplier %}<th>Supplier</th>{% endif %}
+            {% if not without_category %}<th>Category</th>{% endif %}
+            <th>Package</th>
+            <th class="text-end" data-priority="1">Price</th>
+            <th class="text-end" data-priority="1">In stock</th>
+            <th class="text-end">On order</th>
+            <th class="text-end">Reorder level</th>
+            <th>Discontinued</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for product in products %}
+        <tr>
+            <td>{{ product.product_id }}</td>
+            <td><a href="{{ product.get_absolute_url }}">{{ product.product_name }}</a></td>
+            {% if not without_supplier %}<td>{% if product.supplier %}<a href="{{ product.supplier.get_absolute_url }}">{{ product.supplier.company_name }}</a>{% else %}-{% endif %}</td>{% endif %}
+            {% if not without_category %}<td>{% if product.category %}<a href="{{ product.category.get_absolute_url }}">{{ product.category.category_name }}</a>{% else %}-{% endif %}</td>{% endif %}
+            <td>{{ product.quantity_per_unit|default:"-" }}</td>
+            <td class="text-end">{{ product.unit_price|money }}</td>
+            <td class="text-end">{{ product.units_in_stock|default_if_none:"-" }}</td>
+            <td class="text-end">{{ product.units_on_order|default_if_none:"-" }}</td>
+            <td class="text-end">{{ product.reorder_level|default_if_none:"-" }}</td>
+            <td>
+                {% if product.discontinued %}
+                <span class="badge bg-danger">Yes</span>
+                {% else %}
+                <span class="badge bg-success">No</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

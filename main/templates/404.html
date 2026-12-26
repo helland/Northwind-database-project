@@ -1,0 +1,10 @@
+{% extends 'main/base.html' %}
+
+{% block title %}Page not found - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3">Page not found</h1>
+<hr>
+<p>There is nothing at this address. It may be mistyped, or what was here is gone.</p>
+<a href="{% url 'home' %}" class="btn btn-primary">Go to the front page</a>
+{% endblock %}

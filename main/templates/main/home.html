@@ -1,48 +1,49 @@
 {% extends 'main/base.html' %}
 
-{% block title %}Northwind - Home{% endblock %}
+{% block title %}Northwind{% endblock %}
 
 {% block content %}
 <div class="py-4">
-    <h1><i class="bi bi-database"></i> Northwind Database</h1>
+    <h1><i class="bi bi-database"></i> Northwind database</h1>
     <hr>
 
     {% if user.is_authenticated %}
-    <p class="lead">Welcome back, <strong>{{ user.username }}</strong>! All content is available to you.</p>
+    <p class="lead text-break">Welcome back, <strong>{{ user.username }}</strong>.</p>
     <div class="row g-3 mt-3">
         <div class="col-md-4">
-            <div class="card h-100 border-primary">
+            <div class="card h-100">
                 <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-box-seam"></i> Products</h5>
-                    <p class="card-text">Browse the full product catalog with supplier and category details.</p>
-                    <a href="{% url 'products' %}" class="btn btn-outline-primary">View Products</a>
+                    <h2 class="h5 card-title"><i class="bi bi-box-seam"></i> Products</h2>
+                    <p class="card-text">What Northwind sells, with price, stock, supplier and category.</p>
+                    <a href="{% url 'products' %}" class="btn btn-outline-primary">View products</a>
                 </div>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card h-100 border-success">
+            <div class="card h-100">
                 <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-receipt"></i> Orders</h5>
-                    <p class="card-text">View all orders with customer, product and quantity information.</p>
-                    <a href="{% url 'orders' %}" class="btn btn-outline-success">View Orders</a>
+                    <h2 class="h5 card-title"><i class="bi bi-receipt"></i> Orders</h2>
+                    <p class="card-text">Every order with its customer, dates, status and value.</p>
+                    <a href="{% url 'orders' %}" class="btn btn-outline-primary">View orders</a>
                 </div>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card h-100 border-info">
+            <div class="card h-100">
                 <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-graph-up"></i> Statistics</h5>
-                    <p class="card-text">Employee sales, category breakdowns, vendor revenue, and more.</p>
-                    <a href="{% url 'stats-dashboard' %}" class="btn btn-outline-info">View Statistics</a>
+                    <h2 class="h5 card-title"><i class="bi bi-graph-up"></i> Statistics</h2>
+                    <p class="card-text">Sales, discounts, deliveries and stock, in charts and tables.</p>
+                    <a href="{% url 'stats-dashboard' %}" class="btn btn-outline-primary">View statistics</a>
                 </div>
             </div>
         </div>
     </div>
     {% else %}
     <p class="lead">This is the Northwind database learning project.</p>
-    <p>Some content is public, but most features require you to
-        <a href="{% url 'login' %}">sign in</a> or
-        <a href="{% url 'sign-up' %}">create an account</a>.
+    <p>
+        Products, suppliers, categories and shippers are open to everyone.
+        <a href="{% url 'login' %}">Sign in</a> or <a href="{% url 'sign-up' %}">create an account</a>
+        to see orders, customers, employees and statistics, and to make your own product lists.
     </p>
     {% endif %}
 </div>

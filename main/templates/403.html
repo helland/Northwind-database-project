@@ -1,0 +1,10 @@
+{% extends 'main/base.html' %}
+
+{% block title %}No access - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3">You can't do this</h1>
+<hr>
+<p>Your account doesn't have the right to do this. An administrator can give it to you.</p>
+<a href="{% url 'home' %}" class="btn btn-primary">Go to the front page</a>
+{% endblock %}

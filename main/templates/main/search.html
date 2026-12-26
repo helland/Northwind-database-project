@@ -1,0 +1,36 @@
+{% extends 'main/base.html' %}
+
+{% block title %}Search - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3"><i class="bi bi-search"></i> Search</h1>
+<hr>
+
+<form class="row g-2 mb-4" role="search">
+    <div class="col-12 col-md-6">
+        <input class="form-control" type="search" name="q" value="{{ text }}" aria-label="Search for"
+               placeholder="{% if user.is_authenticated %}Product, supplier, customer, employee or order number{% else %}Product or supplier{% endif %}">
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary">Search</button></div>
+</form>
+
+{% for kind in found %}
+<h2 class="h4"><i class="bi bi-{{ kind.icon }}"></i> {{ kind.title }} ({{ kind.hits|length }})</h2>
+<ul>
+    {% for hit in kind.hits %}
+    <li>
+        <a href="{{ hit.get_absolute_url }}">{{ hit }}</a>
+        {% if hit.customer %}<span class="text-muted">{{ hit.customer }}</span>{% endif %}
+        {% if hit.country %}<span class="text-muted">{% if hit.city %}{{ hit.city }}, {% endif %}{{ hit.country }}</span>{% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% empty %}
+{% if text %}
+<div class="alert alert-info">
+    Nothing matches "{{ text }}".
+    {% if not user.is_authenticated %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Sign in</a> to search customers, employees and orders too.{% endif %}
+</div>
+{% endif %}
+{% endfor %}
+{% endblock %}

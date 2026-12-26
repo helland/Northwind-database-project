@@ -1,0 +1,27 @@
+{% extends 'main/base.html' %}
+
+{% block title %}{{ supplier.company_name }} - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3"><i class="bi bi-truck"></i> {{ supplier.company_name }}</h1>
+<hr>
+
+<div class="card mb-4">
+    <div class="card-body">
+        {% include 'main/includes/contact.html' with company=supplier %}
+        {% if supplier.homepage %}
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Homepage</dt>
+            <dd class="col-sm-8 mb-0">
+                {% if supplier.homepage_address %}<a href="{{ supplier.homepage_address }}" rel="noopener">{{ supplier.homepage_name }}</a>{% else %}{{ supplier.homepage_name }}{% endif %}
+            </dd>
+        </dl>
+        {% endif %}
+    </div>
+</div>
+
+{% if user.is_authenticated %}{% include 'main/includes/key_figures.html' %}{% endif %}
+
+<h2 class="h4">Products</h2>
+{% include 'main/includes/products_table.html' with without_supplier=True %}
+{% endblock %}

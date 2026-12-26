@@ -1,83 +1,35 @@
 {% extends 'main/base.html' %}
 
-{% block title %}Statistics Dashboard - Northwind{% endblock %}
+{% block title %}Statistics dashboard - Northwind{% endblock %}
 
 {% block content %}
-<h1 class="mt-3"><i class="bi bi-graph-up"></i> Statistics Dashboard</h1>
+<h1 class="mt-3"><i class="bi bi-graph-up"></i> Statistics dashboard</h1>
 <hr>
 
-<div class="row g-4">
-    <div class="col-md-4">
-        <div class="card h-100 border-primary">
+{% include 'main/includes/key_figures.html' %}
+
+<div class="row g-3 mb-4">
+    {% for report, chart in charts %}
+    {% url report.url_name as url %}
+    <div class="col-lg-6 d-grid">{% include 'main/includes/chart.html' %}</div>
+    {% endfor %}
+</div>
+
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+    {% for report in reports %}
+    <div class="col">
+        <div class="card h-100">
             <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-person-badge"></i> Employee Sales</h5>
-                <p class="card-text">Total revenue and order count per employee. See who drives the most business.</p>
-                <a href="{% url 'stats-employee-sales' %}" class="btn btn-outline-primary">View</a>
+                <h2 class="h5 card-title">
+                    <i class="bi bi-{{ report.icon }}"></i>
+                    <a class="stretched-link" href="{% url report.url_name %}">{{ report.title }}</a>
+                </h2>
+                <p class="card-text">{{ report.intro }}</p>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-success">
-            <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-tags"></i> Sales by Category</h5>
-                <p class="card-text">Revenue breakdown by product category. Identify top-performing segments.</p>
-                <a href="{% url 'stats-sales-by-category' %}" class="btn btn-outline-success">View</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-info">
-            <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-truck"></i> Vendor Revenue</h5>
-                <p class="card-text">Total revenue generated per supplier / vendor company.</p>
-                <a href="{% url 'stats-vendor-revenue' %}" class="btn btn-outline-info">View</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-warning">
-            <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-calendar-month"></i> Monthly Sales</h5>
-                <p class="card-text">Revenue aggregated by month. Spot seasonal trends and growth patterns.</p>
-                <a href="{% url 'stats-monthly-sales' %}" class="btn btn-outline-warning">View</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-danger">
-            <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-people"></i> Avg Order Value</h5>
-                <p class="card-text">Average order value per customer. Find your highest-value customers.</p>
-                <a href="{% url 'stats-avg-order-value' %}" class="btn btn-outline-danger">View</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-secondary">
-            <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-send"></i> Delivery Times</h5>
-                <p class="card-text">Average delivery time per shipping company. Compare carrier performance.</p>
-                <a href="{% url 'stats-delivery-times' %}" class="btn btn-outline-secondary">View</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-primary">
-            <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-trophy"></i> Top Products</h5>
-                <p class="card-text">The 20 best-selling products by total revenue.</p>
-                <a href="{% url 'stats-top-products' %}" class="btn btn-outline-primary">View</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100 border-success">
-            <div class="card-body">
-                <h5 class="card-title"><i class="bi bi-box-seam"></i> Inventory</h5>
-                <p class="card-text">Current stock levels, reorder status, and product value overview.</p>
-                <a href="{% url 'stats-inventory' %}" class="btn btn-outline-success">View</a>
-            </div>
-        </div>
-    </div>
+    {% endfor %}
 </div>
 {% endblock %}
+
+{% block extra_js %}{% include 'main/includes/chart_scripts.html' %}{% endblock %}

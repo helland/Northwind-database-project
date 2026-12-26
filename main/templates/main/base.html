@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Northwind{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{% static 'favicon.svg' %}">
 
     <!-- Bootstrap 5 (local) -->
     <link rel="stylesheet" href="{% static 'libs/bootstrap/css/bootstrap.min.css' %}">
@@ -12,23 +13,25 @@
     <link rel="stylesheet" href="{% static 'libs/bootstrap-icons/font/bootstrap-icons.min.css' %}">
     <!-- DataTables Bootstrap 5 theme (local) -->
     <link rel="stylesheet" href="{% static 'libs/datatables/css/dataTables.bootstrap5.min.css' %}">
+    <link rel="stylesheet" href="{% static 'libs/datatables/css/responsive.bootstrap5.min.css' %}">
     <!-- Custom styles -->
     <link rel="stylesheet" href="{% static 'style.css' %}">
 </head>
 <body>
     <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+    <nav class="navbar navbar-expand-xl navbar-dark bg-dark sticky-top d-print-none">
         <div class="container-fluid">
-            <a class="navbar-brand" href="/">
+            <a class="navbar-brand" href="{% url 'home' %}">
                 <i class="bi bi-database"></i> Northwind
             </a>
-            <button class="navbar-toggler" type="button"
+            <button class="navbar-toggler" type="button" aria-label="Menu"
+                    aria-controls="navbarMain" aria-expanded="false"
                     data-bs-toggle="collapse" data-bs-target="#navbarMain">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
             <div class="collapse navbar-collapse" id="navbarMain">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <ul class="navbar-nav me-auto mb-2 mb-xl-0">
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'products' %}">
                             <i class="bi bi-box-seam"></i> Products
@@ -67,50 +70,56 @@
                     </li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" role="button"
-                           data-bs-toggle="dropdown">
+                           data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-graph-up"></i> Statistics
                         </a>
                         <ul class="dropdown-menu dropdown-menu-dark">
                             <li><a class="dropdown-item" href="{% url 'stats-dashboard' %}">Dashboard</a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{% url 'stats-employee-sales' %}">Employee Sales</a></li>
-                            <li><a class="dropdown-item" href="{% url 'stats-sales-by-category' %}">Sales by Category</a></li>
-                            <li><a class="dropdown-item" href="{% url 'stats-vendor-revenue' %}">Vendor Revenue</a></li>
-                            <li><a class="dropdown-item" href="{% url 'stats-monthly-sales' %}">Monthly Sales</a></li>
-                            <li><a class="dropdown-item" href="{% url 'stats-avg-order-value' %}">Avg Order Value</a></li>
-                            <li><a class="dropdown-item" href="{% url 'stats-delivery-times' %}">Delivery Times</a></li>
-                            <li><a class="dropdown-item" href="{% url 'stats-top-products' %}">Top Products</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-monthly-sales' %}">Monthly sales</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-sales-by-category' %}">Sales by category</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-top-products' %}">Top products</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-sales-by-country' %}">Sales by country</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-employee-sales' %}">Employee sales</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-avg-order-value' %}">Average order value</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-vendor-revenue' %}">Vendor revenue</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-discounts' %}">Discounts</a></li>
+                            <li><a class="dropdown-item" href="{% url 'stats-delivery-times' %}">Delivery times</a></li>
                             <li><a class="dropdown-item" href="{% url 'stats-inventory' %}">Inventory</a></li>
                         </ul>
                     </li>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" role="button"
-                           data-bs-toggle="dropdown">
-                            <i class="bi bi-list-ul"></i> My Lists
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'product-lists' %}">
+                            <i class="bi bi-list-ul"></i> My lists
                         </a>
-                        <ul class="dropdown-menu dropdown-menu-dark">
-                            <li><a class="dropdown-item" href="{% url 'create-product-list' %}">Create New List</a></li>
-                            <li><a class="dropdown-item" href="{% url 'product-lists' %}">View My Lists</a></li>
-                        </ul>
                     </li>
                     {% endif %}
                 </ul>
 
-                <ul class="navbar-nav ms-auto">
+                <form class="nav-search mb-2 mb-xl-0" role="search" action="{% url 'search' %}">
+                    <input class="form-control form-control-sm" type="search" name="q"
+                           placeholder="Search" aria-label="Search">
+                </form>
+
+                <ul class="navbar-nav">
                     {% if user.is_authenticated %}
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" role="button"
-                           data-bs-toggle="dropdown">
-                            <i class="bi bi-person-circle"></i> {{ user.username }}
+                           data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle"></i>
+                            <span class="user-name text-truncate">{{ user.username }}</span>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end">
-                            <li><a class="dropdown-item" href="/admin/">Admin</a></li>
+                            {% if user.is_staff %}
+                            <li><a class="dropdown-item" href="{% url 'admin:index' %}">Admin</a></li>
+                            {% endif %}
+                            <li><a class="dropdown-item" href="{% url 'password-change' %}">Change password</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <form action="{% url 'logout' %}" method="post" class="px-3">
+                                <form action="{% url 'logout' %}" method="post">
                                     {% csrf_token %}
                                     <button type="submit" class="dropdown-item">
-                                        <i class="bi bi-box-arrow-right"></i> Sign Out
+                                        <i class="bi bi-box-arrow-right"></i> Sign out
                                     </button>
                                 </form>
                             </li>
@@ -119,12 +128,12 @@
                     {% else %}
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'login' %}">
-                            <i class="bi bi-box-arrow-in-right"></i> Sign In
+                            <i class="bi bi-box-arrow-in-right"></i> Sign in
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'sign-up' %}">
-                            <i class="bi bi-person-plus"></i> Sign Up
+                            <i class="bi bi-person-plus"></i> Sign up
                         </a>
                     </li>
                     {% endif %}
@@ -134,52 +143,37 @@
     </nav>
 
     <!-- Main content -->
-    <main class="container-fluid mt-5 pt-3">
-        <!-- Flash messages -->
-        {% if messages %}
+    <main class="container-fluid pt-3">
         <div class="row justify-content-center">
-            <div class="col-lg-10">
+            <div class="col-lg-11 col-xxl-10">
+                <!-- Flash messages -->
                 {% for message in messages %}
-                <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show d-print-none" role="alert">
                     {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
                 {% endfor %}
-            </div>
-        </div>
-        {% endif %}
 
-        <div class="row justify-content-center">
-            <div class="col-lg-10">
                 {% block content %}{% endblock %}
             </div>
         </div>
     </main>
 
     <!-- Footer -->
-    <footer class="text-center text-muted py-4 mt-5 border-top">
-        <small>Northwind Database Project &mdash; Django Learning Exercise</small>
+    <footer class="text-center text-muted py-4 mt-5 border-top d-print-none">
+        <small>Northwind database project, a Django learning exercise</small>
     </footer>
 
     <!-- jQuery (local) -->
     <script src="{% static 'libs/jquery/jquery-3.7.1.min.js' %}"></script>
     <!-- Bootstrap 5 bundle (local) -->
     <script src="{% static 'libs/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
-    <!-- DataTables core + Bootstrap 5 integration (local) -->
+    <!-- DataTables core + Bootstrap 5 integration + Responsive (local) -->
     <script src="{% static 'libs/datatables/js/dataTables.min.js' %}"></script>
     <script src="{% static 'libs/datatables/js/dataTables.bootstrap5.min.js' %}"></script>
-
-    <!-- Initialise every table with class "datatable" -->
-    <script>
-        $(document).ready(function () {
-            $('table.datatable').DataTable({
-                pageLength: 25,
-                responsive: true,
-                language: { search: "Filter:" },
-            });
-        });
-    </script>
-
+    <script src="{% static 'libs/datatables/js/dataTables.responsive.min.js' %}"></script>
+    <script src="{% static 'libs/datatables/js/responsive.bootstrap5.min.js' %}"></script>
+    <script src="{% static 'site.js' %}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
