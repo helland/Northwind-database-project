@@ -1,0 +1,12 @@
+# Your own settings and passwords
+config.toml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Files the project makes itself
+db.sqlite3
+/productionfiles/

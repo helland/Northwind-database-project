@@ -1,0 +1,22 @@
+# Copy this file to config.toml and fill in your own values.
+# config.toml is never committed, so your password stays on your own computer.
+
+[django]
+# python -c "from django.core.management.utils import get_random_secret_key as key; print(key())"
+secret_key = "change-me"
+debug = true
+allowed_hosts = ["localhost", "127.0.0.1"]
+
+[database]
+engine = "django.db.backends.postgresql"
+name = "northwind"
+user = "postgres"
+password = "your-password"
+host = "localhost"
+port = "5432"
+
+# Only for a site that is online. Without this section the site asks for https when debug is false.
+# [https]
+# enabled = true          # send visitors to https and keep cookies off plain http
+# behind_proxy = false    # true only when your own proxy sets X-Forwarded-Proto and X-Forwarded-For
+# hsts_seconds = 0        # how long browsers refuse plain http. Start low, they remember it
