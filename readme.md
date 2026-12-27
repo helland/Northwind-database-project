@@ -1,8 +1,10 @@
 # Northwind database explorer
 
 A Django site for the classic [Northwind sample database](https://github.com/pthom/northwind_psql): a
-trading company with 77 products, 91 customers and 830 orders from July 1996 to May 1998. You can
-browse the data, place new orders and compare sales in ten statistics pages.
+trading company with 77 products, 91 customers and 830 orders from July 1996 to May 1998. On this site
+you run that company. You sell, ship, buy from suppliers and count the stock, and customers have a
+portal of their own. One command brings the data to today, and from then on a simulator adds orders
+and deliveries every day.
 
 ![The statistics dashboard](img/dashboard.png)
 
@@ -10,7 +12,9 @@ browse the data, place new orders and compare sales in ten statistics pages.
 
 - [What it does](#what-it-does)
 - [Installation](#installation)
+- [Northwind today](#northwind-today)
 - [Roles](#roles)
+- [Customer portal](#customer-portal)
 - [Running the tests](#running-the-tests)
 - [Going online](#going-online)
 - [How the numbers are worked out](#how-the-numbers-are-worked-out)
@@ -21,25 +25,31 @@ browse the data, place new orders and compare sales in ten statistics pages.
 ## What it does
 
 - **Browse.** Products, suppliers, categories and shippers are open to everyone. Orders, customers
-  and employees need an account. Every product, supplier, category, order, customer and employee has
-  its own page, and an order prints as an invoice.
+  and employees are for the people of Northwind. Every product, supplier, category, order, customer
+  and employee has its own page.
 - **Search.** One search box for products, suppliers, customers, employees and order numbers.
   Accents don't matter, so "cote" finds "Côte de Blaye".
-- **Place orders.** An order gets today's date and prices and takes its products out of stock. Until
-  it ships it can be cancelled, which puts them back.
-- **Statistics.** Sales per month, employee, customer, country, category, supplier and product, plus
-  discounts, delivery times and stock. Filter by period, country and category, compare with the year
-  before, and download any table as CSV.
+- **Sell.** An order gets today's date and prices and takes its products out of stock. It prints as an
+  invoice. Until it ships it can be cancelled, which puts the products back.
+- **Buy.** The site works out what to buy from each supplier, from the stock and how fast a product
+  sells. A purchase prints as a letter to the supplier, and its goods can come in bit by bit.
+- **Follow the stock.** Each product lists everything that changed its stock, with the reason, the
+  person and the units left after it. After a stock count you fill in how many there really are.
+- **Customer portal.** Customers see their own orders and invoices, order again and ask for quotes.
+- **Statistics.** Ten pages with sales per month, employee, customer, country, category, supplier and
+  product, plus discounts, delivery times and stock. Filter by period, country and category, compare
+  with the year before, and download any table as CSV.
 - **Product lists.** Collect products with quantities and see what they cost together.
 
 | | |
 |---|---|
-| ![Employee sales in 1998 next to 1997](img/report.png) | ![An order](img/order.png) |
-| ![The front page](img/frontpage.png) | ![A product list](img/listcreation.png) |
+| ![The front page, with what there is to do](img/frontpage.png) | ![What a customer sees](img/portal.png) |
+| ![Employee sales in 2026 next to 2025](img/report.png) | ![The stock of a product and what changed it](img/stock.png) |
+| ![An order](img/order.png) | ![A product list](img/listcreation.png) |
 
 ## Installation
 
-You need Python 3.12 or newer and PostgreSQL. On Windows, `createdb` and `psql` are in
+You need Python 3.12 or newer and PostgreSQL 15 or newer. On Windows, `createdb` and `psql` are in
 `C:\Program Files\PostgreSQL\<version>\bin`.
 
 ### 1. Get the code and its packages
@@ -83,49 +93,91 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-The site is at http://127.0.0.1:8000/ and the admin at http://127.0.0.1:8000/admin/.
+The site is at http://127.0.0.1:8000/ and the admin at http://127.0.0.1:8000/admin/. Everything still
+happens in the nineties. The next chapter changes that.
 
 If it stops with "couldn't get a connection after 5.00 sec", the reason is a few lines above that.
 Usually PostgreSQL isn't running or the password in `config.toml` is wrong.
 
 ### After an update
 
+Stop the site first, so that `migrate` doesn't have to wait for it.
+
 ```
 pip install -r requirements.txt
 python manage.py migrate
 ```
 
+## Northwind today
+
+```
+python manage.py bring_to_today
+```
+
+This moves all dates by 28 years, so Northwind's last order is of 6 May 2026 instead of 6 May 1998.
+After 28 years every date is on the same day of the week again. A simulator then fills in the days
+until today, which takes a few seconds. While the site runs it goes on by itself.
+
+- On every weekday goods come in, orders ship and customers order something they ordered before. On
+  Mondays Northwind buys what is running low.
+- The simulator leaves the orders and purchases of people alone. It never orders for a customer with
+  an account in the portal.
+- You can pause it in the admin, under Simulation. Afterwards it catches up on the days it missed.
+
+This command takes Northwind back to how it came:
+
+```
+python manage.py restore_northwind
+```
+
+It asks first. Then it removes the orders, purchases and quotes of people and the simulator, undoes
+every change in the stock and moves the dates back. Accounts, access to the portal and product lists
+stay.
+
 ## Roles
 
-Everyone with an account can look at orders. `migrate` creates two groups for those who may do more.
-Give them to people in the admin, under Users. A superuser may do everything.
+Whoever signs up gets an account for product lists, and nothing of Northwind's office. For that,
+`migrate` creates four roles. Give them to people in the admin, as groups under Users. One person can
+have several, and a superuser may do everything.
 
-| Group | May |
+| Role | May |
 |---|---|
-| Sales | place and cancel orders |
-| Warehouse | mark orders as shipped |
+| Office | see orders, customers, employees, purchases, quotes and statistics |
+| Sales | place and cancel orders, answer quotes, and give customers access to the portal |
+| Purchasing | buy from suppliers and cancel purchases |
+| Warehouse | mark orders as shipped, receive goods and count the stock |
 
-The site only ships and cancels orders that were placed on it. Northwind's own orders stay as they
-are, also the 21 that never shipped. To get back to Northwind's own data, remove everything that was
-placed on the site and put the products back in stock:
+The last three see everything Office sees. You can change what a role may do in the admin, under
+Groups.
 
-```
-python manage.py remove_placed_orders
-```
+People can only ship and cancel orders that were placed on this site. Northwind's own orders stay as
+they are, apart from the 21 that were still open in 1998. The simulator ships those.
+
+## Customer portal
+
+1. Someone from Sales opens a customer, chooses Portal access and makes a link.
+2. They send it to the customer. This site sends no mail.
+3. Whoever opens the link first signs in or makes an account, and from then on sees the orders of that
+   customer. The link works once, and for seven days.
+
+A customer sees their own orders with the invoices, and nobody else's. They can order the same again,
+cancel an order they placed until it ships, and ask for a quote. Sales answers with a discount for each
+product, the freight and a date until which the offer is valid. When the customer accepts, it becomes
+an order at these prices.
 
 ## Running the tests
 
 This run needs no PostgreSQL. It uses SQLite tables made from the models:
 
 ```
-python manage.py test main account --settings=northwind.test_settings
+python manage.py test --settings=northwind.test_settings
 ```
 
 This one uses the real table definitions, so it also notices a model that doesn't fit the database.
 It creates a database called `test_northwind` and removes it again. Your own data stays untouched.
 
 ```
-python manage.py test main account --settings=northwind.postgres_test_settings
+python manage.py test --settings=northwind.postgres_test_settings
 ```
 
 It connects as `postgres` with the password in the `PGPASSWORD` environment variable. `PGHOST`,
@@ -153,6 +205,10 @@ With `debug = false` the site sends everyone to https and keeps its cookies off 
 After five wrong passwords for one name from one address, that combination has to wait five minutes.
 Each server process counts for itself.
 
+The simulator runs inside the server. With several processes they take turns, so no day happens twice.
+
+A new secret key signs everyone out, and links to the portal that nobody has used yet stop working.
+
 ## How the numbers are worked out
 
 - **Amounts.** Every order line is rounded to whole cents after its discount, as on an invoice.
@@ -162,38 +218,57 @@ Each server process counts for itself.
   an order today, the years without any orders in between are left out, so the comparison for 1998
   stays the same.
 - **Late.** An order is late when it ships after the date the customer asked for.
-- **Reorder.** A product needs reordering when stock and units on order together are at or below its
-  reorder level. The suggested quantity brings them to twice that level.
+- **What to buy.** A product runs low when the units in stock and on order together are at or below its
+  reorder level, or will be sold within 30 days at the speed of the last 90 days. The suggested
+  quantity, in whole tens, brings them to what sells in 60 days, and to twice the reorder level or
+  more.
+- **Freight.** Northwind has no prices for shipping. An order in the portal and an offer start from what
+  the shipper charged per unit on average.
+- **Purchases.** Northwind doesn't say what it pays its suppliers, so purchases have units but no
+  amounts.
 
 ## Pages
 
+Office stands for all four roles here, because each of them sees these pages.
+
 | Address | Page | Who |
 |---|---|---|
-| `/` | Front page | everyone |
-| `/search/` | Search | everyone, members find more |
-| `/products/`, `/products/<id>/` | Products | everyone, members see sales too |
-| `/suppliers/`, `/suppliers/<id>/` | Suppliers | everyone, members see sales too |
+| `/` | Front page | everyone, customers go on to the portal |
+| `/search/` | Search | everyone, Office finds more |
+| `/products/`, `/products/<id>/` | Products | everyone, Office sees sales and stock too |
+| `/suppliers/`, `/suppliers/<id>/` | Suppliers | everyone, Office sees sales and purchases too |
 | `/categories/`, `/categories/<id>/` | Categories | everyone |
 | `/shippers/` | Shippers | everyone |
-| `/orders/`, `/orders/<id>/` | Orders | members |
+| `/orders/`, `/orders/<id>/` | Orders | Office |
 | `/orders/new/` | New order | Sales |
-| `/customers/`, `/customers/<id>/` | Customers | members |
-| `/demographics/` | Customer types | members |
-| `/employees/`, `/employees/<id>/` | Employees | members |
-| `/organisation/` | Organisation chart and territories | members |
-| `/statistics/` | Dashboard | members |
-| `/statistics/monthly-sales/` | Monthly sales | members |
-| `/statistics/sales-by-category/` | Sales by category | members |
-| `/statistics/sales-by-country/` | Sales by country | members |
-| `/statistics/employee-sales/` | Employee sales | members |
-| `/statistics/vendor-revenue/` | Vendor revenue | members |
-| `/statistics/top-products/` | The 20 best selling products | members |
-| `/statistics/avg-order-value/` | Average order per customer | members |
-| `/statistics/discounts/` | Discounts and what they cost | members |
-| `/statistics/delivery-times/` | Delivery times, late orders and freight | members |
-| `/statistics/inventory/` | Stock and what to buy | members |
-| `/account/product-lists/` | Your product lists | members |
-| `/password-change/` | Your password | members |
+| `/quotes/`, `/quotes/<id>/` | Quotes that customers asked for | Office, Sales answers |
+| `/purchases/`, `/purchases/<id>/` | Purchases | Office, Warehouse receives, Purchasing cancels |
+| `/purchases/what-to-buy/` | What is running low, by supplier | Office |
+| `/purchases/new/<supplier id>/` | New purchase | Purchasing |
+| `/products/<id>/stock/` | The stock of a product and what changed it | Office, Warehouse counts |
+| `/customers/`, `/customers/<id>/` | Customers | Office |
+| `/customers/<id>/portal/` | Who sees the portal of a customer | Sales |
+| `/demographics/` | Customer types | Office |
+| `/employees/`, `/employees/<id>/` | Employees | Office |
+| `/organisation/` | Organisation chart and territories | Office |
+| `/statistics/` | Dashboard | Office |
+| `/statistics/monthly-sales/` | Monthly sales | Office |
+| `/statistics/sales-by-category/` | Sales by category | Office |
+| `/statistics/sales-by-country/` | Sales by country | Office |
+| `/statistics/employee-sales/` | Employee sales | Office |
+| `/statistics/vendor-revenue/` | Vendor revenue | Office |
+| `/statistics/top-products/` | The 20 best selling products | Office |
+| `/statistics/avg-order-value/` | Average order per customer | Office |
+| `/statistics/discounts/` | Discounts and what they cost | Office |
+| `/statistics/delivery-times/` | Delivery times, late orders and freight | Office |
+| `/statistics/inventory/` | Stock and what to buy | Office |
+| `/portal/` | The portal of a customer | customers |
+| `/portal/orders/`, `/portal/orders/<id>/` | Their orders and invoices | customers |
+| `/portal/orders/new/` | New order | customers |
+| `/portal/quotes/`, `/portal/quotes/<id>/` | Their quotes | customers |
+| `/portal/quotes/new/` | Ask for a quote | customers |
+| `/account/product-lists/` | Your product lists | everyone with an account |
+| `/password-change/` | Your password | everyone with an account |
 | `/sign-up/`, `/login/` | Your account | everyone |
 
 Any statistics page also gives its table as a file with `?format=csv`.
@@ -209,23 +284,33 @@ Request -> urls.py -> view -> service -> Django ORM -> PostgreSQL
 ```
 northwind/                    Settings, main addresses and the test setup
   northwind_tables.sql        The real table definitions, for the PostgreSQL test run
-main/                         The site
-  models.py                   14 Northwind tables and 3 of the site's own
+main/                         Products, orders, customers, employees and statistics
+  models.py                   14 Northwind tables and 4 of the site's own
   services/                   Every query and calculation, one module per subject
   views/                      Reads the request, asks a service, picks a template
   views/reports.py            One short class per statistics page
   tables.py, charts.py        Tables (also as CSV) and charts of the statistics pages
   forms.py                    New order, statistics filter, sign up and sign in
-  roles.py                    The groups Sales and Warehouse
+  roles.py                    The four roles and what they may do
   sign_in_limit.py            The limit on wrong passwords
   static/                     Styles, scripts and the libraries, no CDN
   templates/
   tests/
+stock/                        Purchases, the stock ledger and what to buy
+portal/                       The pages of customers, their access and quotes
+simulation/                   Moving the dates, the simulator and the way back
 account/                      Product lists
 ```
 
 - **Models.** The Northwind tables exist already, so Django leaves them alone (`managed = False`). It
-  only creates `ProductList`, `ProductListEntry` and `PlacedOrder`.
+  only creates the tables that this site adds.
+- **Stock.** Only `move` in `stock/services/ledger.py` changes the units in stock, and it writes down
+  every change. To sell, receive or count, call the services in `main` and `stock` that use it.
+- **Who may do what.** Every page of the office has `@only_for(...)` from `main/roles.py`, and every page
+  of the portal `@customer_only`, which hands the view its customer. A query for a customer starts from
+  that customer, so somebody else's order is a 404.
+- **The simulator** starts at the end of `northwind/wsgi.py` and `asgi.py`, so only a server runs it.
+  Commands and tests don't.
 - **Two-column keys.** `order_details`, `employee_territories` and `customer_customer_demo` have a
   primary key of two columns. Their models use Django's `CompositePrimaryKey`, which the admin can't
   edit yet. The admin shows the lines of an order as text.
