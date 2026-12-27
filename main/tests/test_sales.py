@@ -66,6 +66,21 @@ class CompareTest(SimpleTestCase):
             two_periods.periods, (Period(last_order, last_order), Period(next_order, next_order))
         )
 
+    def test_a_period_only_ends_early_when_the_orders_do(self):
+        order_days = [date(1997, 12, 30), date(1998, 1, 30), date(1998, 2, 2)]
+        periods = [
+            # the chosen last day, the last day to compare
+            (date(1998, 1, 31), date(1998, 1, 31)),
+            (date(1998, 2, 1), date(1998, 2, 1)),
+            (date(1998, 2, 28), date(1998, 2, 2)),
+            (None, date(1998, 2, 2)),
+        ]
+        for chosen, end in periods:
+            with self.subTest(chosen=chosen):
+                comparison = compare(order_days, start=date(1998, 1, 1), end=chosen)
+                self.assertEqual(comparison.periods, (Period(date(1998, 1, 1), end),))
+                self.assertEqual(comparison.before, (Period(date(1997, 1, 1), end.replace(year=1997)),))
+
     def test_the_years_of_a_pause_are_not_compared(self):
         order_days = [date(1997, 5, 1), date(1997, 5, 20), date(1998, 5, 6), date(2026, 12, 26)]
         comparison = compare(order_days, start=date(1998, 1, 1))
@@ -104,7 +119,7 @@ class ComparisonTest(TestCase):
 
     def test_the_period_starts_at_the_first_order(self):
         comparison = SalesFilter(start=date(1990, 1, 1), end=date(1997, 12, 31)).comparison
-        self.assertEqual(comparison.periods, (Period(date(1997, 1, 10), date(1997, 3, 5)),))
+        self.assertEqual(comparison.periods, (Period(date(1997, 1, 10), date(1997, 12, 31)),))
         self.assertIsNone(comparison.first_order_before)
 
     def test_a_period_without_orders_has_nothing_to_compare(self):
@@ -221,6 +236,17 @@ class SalesTest(TestCase):
                 (date(1998, 3, 1), 1, Decimal("81.03"), 0),
             ],
         )
+
+    def test_a_month_on_its_own_has_the_same_figures_as_in_the_table(self):
+        last_of_january = create_order(customer_id="ALFKI", order_date=date(1997, 1, 31))
+        create_line(last_of_january, create_product(), unit_price=Decimal("10.00"), quantity=1)
+        january = SalesFilter(start=date(1998, 1, 1), end=date(1998, 1, 31))
+        in_the_table = [row for row in sales.by_month(SalesFilter()) if row["month"] == january.start]
+        for rows in (in_the_table, sales.by_month(january), [sales.totals(january)]):
+            self.assertEqual(
+                _pick(rows, "orders", "revenue", "revenue_before"),
+                [(1, Decimal("360.00"), Decimal("178.61"))],
+            )
 
     def test_an_order_placed_years_later_leaves_the_comparison_as_it_was(self):
         new_order = create_order(customer_id="ALFKI", order_date=date(2026, 12, 26))

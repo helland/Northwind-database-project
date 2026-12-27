@@ -157,9 +157,10 @@ Each server process counts for itself.
 
 - **Amounts.** Every order line is rounded to whole cents after its discount, as on an invoice.
   Freight is not part of the revenue.
-- **Year before.** A chosen period is compared with the same days one year earlier. It stops at its
-  last order, so 1998 is compared with 1 January to 6 May 1997. When you place an order today, the
-  years without any orders in between are left out, so the comparison for 1998 stays the same.
+- **Year before.** A chosen period is compared with the same days one year earlier. Days after
+  Northwind's last order don't count, so 1998 is compared with 1 January to 6 May 1997. When you place
+  an order today, the years without any orders in between are left out, so the comparison for 1998
+  stays the same.
 - **Late.** An order is late when it ships after the date the customer asked for.
 - **Reorder.** A product needs reordering when stock and units on order together are at or below its
   reorder level. The suggested quantity brings them to twice that level.

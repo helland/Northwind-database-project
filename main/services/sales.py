@@ -107,23 +107,22 @@ class SalesFilter:
 
     @cached_property
     def comparison(self) -> Comparison | None:
-        """The chosen period next to the year before, or nothing without orders in it."""
-        orders = Order.objects.all()
-        if self.end:
-            orders = orders.filter(order_date__lte=self.end)
-        return compare(list(orders.dates("order_date", "day")), self.start)
+        """The chosen period next to the year before, or nothing when it lies outside the orders."""
+        return compare(list(Order.objects.dates("order_date", "day")), self.start, self.end)
 
 
-def compare(order_days: list[date], start: date | None = None) -> Comparison | None:
-    """Put the days from ``start`` on next to the same days one year earlier."""
-    # A period stops at its last order. The sample data ends on 6 May 1998, so the year 1998 is
+def compare(
+    order_days: list[date], start: date | None = None, end: date | None = None
+) -> Comparison | None:
+    """Put the days from ``start`` to ``end`` next to the same days one year earlier."""
+    # A period stops where the orders stop. The sample data ends on 6 May 1998, so the year 1998 is
     # compared with 1 January to 6 May 1997 and not with a whole year. An order placed years later
     # starts a period of its own, so the empty years in between are not compared either.
     with_orders = _split_at_pauses(order_days)
     periods = tuple(
-        Period(max(start or period.start, period.start), period.end)
+        Period(max(start or period.start, period.start), min(end or period.end, period.end))
         for period in with_orders
-        if start is None or start <= period.end
+        if (start is None or start <= period.end) and (end is None or period.start <= end)
     )
     if not periods:
         return None
