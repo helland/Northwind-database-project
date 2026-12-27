@@ -1,0 +1,22 @@
+{# What the customer asked and what Northwind answered. Only the office sees who did. Needs: quote #}
+<dl class="row">
+    <dt class="col-sm-3 col-xl-2">Asked</dt>
+    <dd class="col-sm-9 col-xl-10">
+        {{ quote.requested_at|date:"j M Y" }}{% if quote.requested_by %} by {{ quote.requested_by.username }}{% endif %}
+        {% if quote.message %}<br>{{ quote.message|linebreaksbr }}{% endif %}
+    </dd>
+    {% if quote.answer %}
+    <dt class="col-sm-3 col-xl-2">Northwind's answer</dt>
+    <dd class="col-sm-9 col-xl-10">{{ quote.answer|linebreaksbr }}</dd>
+    {% endif %}
+    {% if perms.main.view_order and quote.answered_by %}
+    <dt class="col-sm-3 col-xl-2">Answered by</dt>
+    <dd class="col-sm-9 col-xl-10">{{ quote.answered_by.username }}</dd>
+    {% endif %}
+    {% if quote.has_offer %}
+    <dt class="col-sm-3 col-xl-2">Shipper</dt>
+    <dd class="col-sm-9 col-xl-10">{{ quote.shipper.company_name }}</dd>
+    <dt class="col-sm-3 col-xl-2">Valid until</dt>
+    <dd class="col-sm-9 col-xl-10">{{ quote.valid_until|date:"j F Y" }}</dd>
+    {% endif %}
+</dl>

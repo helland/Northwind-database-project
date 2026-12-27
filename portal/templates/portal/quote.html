@@ -1,0 +1,55 @@
+{% extends 'main/base.html' %}
+{% load crispy_forms_tags northwind %}
+
+{% block title %}Quote {{ quote.pk }} - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3">
+    Quote {{ quote.pk }}
+    <small class="fs-5">{{ quote.current_status|badge }}</small>
+</h1>
+<hr>
+
+{% include 'portal/includes/conversation.html' %}
+
+{% if quote.has_offer %}
+{% include 'main/includes/invoice_lines.html' with lines=quote.lines.all value=quote.value freight=quote.freight to_pay=quote.to_pay %}
+{% else %}
+{% include 'portal/includes/asked_products.html' %}
+{% endif %}
+
+{% if quote.current_status == "requested" %}
+<p>Northwind hasn't answered yet.</p>
+{% elif quote.current_status == "expired" %}
+<p>This offer has expired. Ask your contact if it still stands, or <a href="{% url 'ask-for-quote' %}">ask for a new quote</a>.</p>
+{% elif quote.current_status == "accepted" %}
+<p>
+    {% if quote.order %}You accepted this offer. It is <a href="{% url 'my-order' quote.order_id %}">order {{ quote.order_id }}</a>.
+    {% else %}You accepted this offer. It was order {{ quote.order_id }}, which is cancelled.{% endif %}
+</p>
+{% endif %}
+
+<div class="d-flex flex-wrap align-items-end gap-2 mt-3">
+    {% if quote.current_status == "offered" %}
+    <form id="accept" method="post" action="{% url 'accept-quote' quote.pk %}">
+        {% csrf_token %}
+        {{ form|crispy }}
+    </form>
+    {% endif %}
+</div>
+<div class="d-flex flex-wrap gap-2">
+    {% if quote.current_status == "offered" %}
+    <button type="submit" form="accept" class="btn btn-success"><i class="bi bi-check-circle"></i> Accept and order</button>
+    {% endif %}
+    {% if not quote.is_decided and quote.current_status != "refused" %}
+    <form method="post" action="{% url 'decline-quote' quote.pk %}"
+          data-confirm="Close quote {{ quote.pk }}? You can always ask for a new one.">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger">
+            <i class="bi bi-x-circle"></i> {% if quote.has_offer %}No, thank you{% else %}Take back{% endif %}
+        </button>
+    </form>
+    {% endif %}
+    <a href="{% url 'my-quotes' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Quotes</a>
+</div>
+{% endblock %}

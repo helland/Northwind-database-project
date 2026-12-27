@@ -52,9 +52,9 @@ class TooManyUnits(Exception):
 
 def lock_products(product_ids: Iterable[int]) -> dict[int, Product]:
     """The products by id, locked so that nobody sells the same units twice."""
-    # Always in the same order, so that two transactions never wait for each other. A new list
-    # entry locks its product too, to be sure that it exists. ``no_key`` lets it go ahead, because
-    # here only the units change.
+    # Always in the same order, so that two transactions never wait for each other. A new quote or
+    # list entry locks its products too, in any order, to be sure that they exist. ``no_key`` lets
+    # it go ahead, because here only the units change.
     products = Product.objects.select_for_update(no_key=True).filter(pk__in=list(product_ids))
     return {product.pk: product for product in products.order_by("pk")}
 

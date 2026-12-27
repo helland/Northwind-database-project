@@ -1,0 +1,22 @@
+{# The products of a quote while there is no offer. Needs: quote #}
+{% load northwind %}
+<div class="table-responsive">
+    <table class="table compact-on-phone">
+        <thead class="table-dark">
+            <tr>
+                <th>Product</th>
+                <th class="text-end">Quantity</th>
+                <th class="text-end">List price</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for line in quote.lines.all %}
+            <tr>
+                <td><a href="{{ line.product.get_absolute_url }}">{{ line.product.product_name }}</a></td>
+                <td class="text-end">{{ line.quantity }}</td>
+                <td class="text-end">{{ line.product.unit_price|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

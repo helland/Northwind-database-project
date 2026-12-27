@@ -21,9 +21,11 @@ def products_view(request: HttpRequest) -> HttpResponse:
 
 
 def product_view(request: HttpRequest, product_id: int) -> HttpResponse:
-    """One product. The office also sees its sales."""
+    """One product. The office also sees its sales, and customers can order it."""
     product = get_object_or_404(catalogue.get_all_products(), pk=product_id)
     context = {"product": product}
+    if hasattr(request.user, "customer_access"):
+        context["can_order"] = catalogue.get_products_for_sale().contains(product)
     if request.user.is_authenticated:
         context["list_form"] = AddToListForm(request.user)
     if request.user.has_perm(SEE_OFFICE):

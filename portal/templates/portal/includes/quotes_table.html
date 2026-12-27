@@ -1,0 +1,30 @@
+{# A table with one row per quote. Needs: quotes. For the office also: for_office. Optional: without_customer #}
+{% load northwind %}
+<table class="table table-striped table-hover datatable">
+    <thead class="table-dark">
+        <tr>
+            <th class="nowrap" data-priority="1">Quote</th>
+            <th class="nowrap" data-priority="2">Asked</th>
+            {% if for_office and not without_customer %}<th data-priority="1">Customer</th>{% endif %}
+            <th>Products</th>
+            <th class="text-end">Units</th>
+            <th class="nowrap">Valid until</th>
+            <th data-priority="1">Status</th>
+            <th class="text-end">To pay</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for quote in quotes %}
+        <tr>
+            <td><a href="{% if for_office %}{{ quote.get_absolute_url }}{% else %}{% url 'my-quote' quote.pk %}{% endif %}">{{ quote.pk }}</a></td>
+            <td>{{ quote.requested_at|day }}</td>
+            {% if for_office and not without_customer %}<td><a href="{{ quote.customer.get_absolute_url }}">{{ quote.customer.company_name }}</a></td>{% endif %}
+            <td>{% for line in quote.lines.all %}{{ line.product.product_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+            <td class="text-end">{{ quote.units }}</td>
+            <td>{% if quote.has_offer %}{{ quote.valid_until|day }}{% else %}-{% endif %}</td>
+            <td>{{ quote.current_status|badge }}</td>
+            <td class="text-end">{% if quote.has_offer %}{{ quote.to_pay|money }}{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

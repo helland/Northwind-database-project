@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.utils.dateformat import format as format_date
 
+from portal.models import QuoteStatus
 from stock.models import PurchaseStatus, StockStatus
 
 from .fields import to_cents
@@ -28,9 +29,15 @@ STATUS_COLOURS = {
     PurchaseStatus.OVERDUE: "danger",
     PurchaseStatus.RECEIVED: "success",
     PurchaseStatus.CANCELLED: "secondary",
+    QuoteStatus.REQUESTED: "primary",
+    QuoteStatus.OFFERED: "warning",
+    QuoteStatus.EXPIRED: "secondary",
+    QuoteStatus.ACCEPTED: "success",
+    QuoteStatus.DECLINED: "secondary",
+    QuoteStatus.REFUSED: "danger",
 }
 
-Status = OrderStatus | PurchaseStatus | StockStatus
+Status = OrderStatus | PurchaseStatus | QuoteStatus | StockStatus
 
 Number = Decimal | float | int
 

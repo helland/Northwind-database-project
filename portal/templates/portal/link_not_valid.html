@@ -1,0 +1,12 @@
+{% extends 'main/base.html' %}
+
+{% block title %}Link not valid - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3">This link doesn't work anymore</h1>
+<hr>
+<p>
+    A personal link works once and for one week. If you made your account with it,
+    <a href="{% url 'login' %}">sign in</a>. Otherwise ask Northwind for a new link.
+</p>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'main/base.html' %}
+
+{% block title %}Welcome - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3"><i class="bi bi-shop"></i> {{ invitation.customer.company_name }}</h1>
+<hr>
+{% if can_connect %}
+<p>
+    You are signed in as <strong>{{ user.username }}</strong>. With this account you can see the orders of
+    {{ invitation.customer.company_name }}, order again and ask for quotes.
+</p>
+<form method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-primary">Use this account</button>
+</form>
+{% elif perms.main.view_order %}
+<p>
+    This link is for the customer, and you work at Northwind. To try it yourself, open it in a private
+    window or sign out first.
+</p>
+{% else %}
+<p>
+    Your account <strong>{{ user.username }}</strong> already belongs to {{ user.customer_access.customer.company_name }}.
+    Sign out first to make another account with this link.
+</p>
+{% endif %}
+{% endblock %}

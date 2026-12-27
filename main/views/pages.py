@@ -1,9 +1,10 @@
 """The front page and the search page."""
 
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 
+from portal.services.quotes import count_quotes
 from stock.services import inventory
 from stock.services.purchases import count_purchases
 
@@ -15,9 +16,11 @@ from ..services.search import search
 
 
 def home(request: HttpRequest) -> HttpResponse:
-    """The front page. The office sees what there is to do."""
+    """The front page. The office sees what there is to do, and customers have their own."""
     if request.user.has_perm(SEE_OFFICE):
         return render(request, "main/home.html", {"figures": _to_do()})
+    if hasattr(request.user, "customer_access"):
+        return redirect("portal")
     return render(request, "main/home.html")
 
 
@@ -38,6 +41,11 @@ def _to_do() -> list[Figure]:
             url=reverse("purchases", query={"status": "open"}),
         ),
         Figure("Products to buy", formats.count(len(to_buy)), url=reverse("what-to-buy")),
+        Figure(
+            "Quotes to answer",
+            formats.count(count_quotes()["to_answer"]),
+            url=reverse("quotes", query={"status": "to_answer"}),
+        ),
     ]
 
 

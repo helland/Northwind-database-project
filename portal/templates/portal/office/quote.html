@@ -1,0 +1,80 @@
+{% extends 'main/base.html' %}
+{% load crispy_forms_tags northwind %}
+
+{% block title %}Quote {{ quote.pk }} - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3">
+    Quote {{ quote.pk }} for <a href="{{ quote.customer.get_absolute_url }}">{{ quote.customer.company_name }}</a>
+    <small class="fs-5">{{ quote.current_status|badge }}</small>
+</h1>
+<hr>
+
+{% include 'portal/includes/conversation.html' %}
+
+{% if quote.has_offer %}
+{% include 'main/includes/invoice_lines.html' with lines=quote.lines.all value=quote.value freight=quote.freight to_pay=quote.to_pay %}
+{% elif quote.is_decided or not perms.portal.change_quote %}
+{% include 'portal/includes/asked_products.html' %}
+{% endif %}
+
+{% if quote.current_status == "accepted" %}
+<p>
+    The customer accepted this offer.
+    {% if quote.order %}It is <a href="{{ quote.order.get_absolute_url }}">order {{ quote.order_id }}</a>.{% else %}It was order {{ quote.order_id }}, which is cancelled.{% endif %}
+</p>
+{% elif quote.current_status == "declined" %}
+<p>The customer closed this quote.</p>
+{% elif perms.portal.change_quote %}
+<h2 class="h4 mt-4">{% if quote.has_offer %}Change the offer{% else %}Make an offer{% endif %}</h2>
+<form method="post" action="{% url 'offer-quote' quote.pk %}">
+    {% csrf_token %}
+    <div class="table-responsive">
+        <table class="table align-middle compact-on-phone">
+            <thead class="table-dark">
+                <tr>
+                    <th>Product</th>
+                    <th class="text-end">In stock</th>
+                    <th class="text-end">Quantity</th>
+                    <th class="text-end">Today's price</th>
+                    <th>Discount</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line, field in offer_form.rows %}
+                <tr>
+                    <td><a href="{{ line.product.get_absolute_url }}">{{ line.product.product_name }}</a></td>
+                    <td class="text-end">{{ line.product.units_in_stock|default_if_none:"-" }}</td>
+                    <td class="text-end">{{ line.quantity }}</td>
+                    <td class="text-end">{{ line.product.unit_price|money }}</td>
+                    <td>
+                        <select name="{{ field.html_name }}" class="form-select form-select-sm w-auto" aria-label="{{ field.label }}">
+                            {% for option in field %}{{ option.tag }}{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="row">
+        <div class="col-md-6 col-xl-4">{{ offer_form.shipper|as_crispy_field }}</div>
+        <div class="col-6 col-md-3 col-xl-2">{{ offer_form.freight|as_crispy_field }}</div>
+        <div class="col-6 col-md-3 col-xl-2">{{ offer_form.valid_until|as_crispy_field }}</div>
+        <div class="col-xl-8">{{ offer_form.answer|as_crispy_field }}</div>
+    </div>
+    <button type="submit" class="btn btn-success"><i class="bi bi-send"></i> Send offer</button>
+</form>
+
+<h2 class="h4 mt-5">No offer</h2>
+<form method="post" action="{% url 'refuse-quote' quote.pk %}">
+    {% csrf_token %}
+    <div class="row">
+        <div class="col-xl-8">{{ refuse_form.reason|as_crispy_field }}</div>
+    </div>
+    <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Refuse</button>
+</form>
+{% endif %}
+
+<a href="{% url 'quotes' %}" class="btn btn-outline-secondary mt-4"><i class="bi bi-arrow-left"></i> All quotes</a>
+{% endblock %}

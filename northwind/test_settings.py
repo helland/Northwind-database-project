@@ -34,6 +34,7 @@ MIGRATION_MODULES = {
     "main": None,
     "account": None,
     "stock": None,
+    "portal": None,
     "auth": None,
     "contenttypes": None,
     "sessions": None,

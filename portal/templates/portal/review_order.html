@@ -1,0 +1,39 @@
+{% extends 'main/base.html' %}
+
+{% block title %}Your order - Northwind{% endblock %}
+
+{% block content %}
+<h1 class="mt-3"><i class="bi bi-receipt"></i> Is this right?</h1>
+<p class="text-muted">Nothing is ordered yet.</p>
+<hr>
+{% if has_changed %}
+<div class="alert alert-warning">The amount has changed since you saw it. This is the new one.</div>
+{% endif %}
+
+<dl class="row">
+    <dt class="col-sm-3 col-xl-2">Ship to</dt>
+    <dd class="col-sm-9 col-xl-10">
+        {{ customer.company_name }}<br>
+        {{ customer.address|default:"" }}<br>
+        {{ customer.postal_code|default:"" }} {{ customer.city|default:"" }} {{ customer.region|default:"" }}<br>
+        {{ customer.country|default:"" }}
+    </dd>
+    <dt class="col-sm-3 col-xl-2">Shipper</dt>
+    <dd class="col-sm-9 col-xl-10">{{ draft.shipper.company_name }}</dd>
+    <dt class="col-sm-3 col-xl-2">Required by</dt>
+    <dd class="col-sm-9 col-xl-10">{{ draft.required_date|date:"j F Y" }}</dd>
+</dl>
+
+{% include 'main/includes/invoice_lines.html' with lines=draft.lines value=draft.value freight=draft.freight to_pay=draft.to_pay %}
+
+<form method="post" class="d-flex flex-wrap gap-2 mt-3">
+    {% csrf_token %}
+    {% for field in form %}{{ field.as_hidden }}{% endfor %}
+    {{ line_forms.management_form }}
+    {% for line in line_forms %}{% for field in line %}{{ field.as_hidden }}{% endfor %}{% endfor %}
+    <button type="submit" name="agreed" value="{{ draft.to_pay|stringformat:'s' }}" class="btn btn-success">
+        <i class="bi bi-check-circle"></i> Place order
+    </button>
+    <button type="submit" name="change" value="yes" class="btn btn-outline-secondary">Change something</button>
+</form>
+{% endblock %}

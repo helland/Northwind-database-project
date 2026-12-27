@@ -14,12 +14,17 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from account.urls import urlpatterns as account_addresses
+from portal.models import QuoteLine
+from portal.services import access
+from portal.tests.factories import create_buyer, create_quote, make_offer
+from portal.urls import urlpatterns as portal_addresses
 from stock.models import PurchaseLine
 from stock.services import ledger
 from stock.tests.factories import create_purchase
 from stock.urls import urlpatterns as stock_addresses
 
 from ..models import (
+    Customer,
     CustomerDemographic,
     EmployeeTerritory,
     Order,
@@ -48,15 +53,18 @@ ALL_ROLES = ("Sales", "Purchasing", "Warehouse")
 
 PUBLIC_PAGES = {
     "home", "search", "products", "product", "suppliers", "supplier", "categories", "category",
-    "shippers", "login", "logout", "sign-up",
+    "shippers", "login", "logout", "sign-up", "join-portal",
 }
 PAGES_FOR_EVERY_ACCOUNT = {"password-change", *(page.name for page in account_addresses)}
+PAGES_FOR_CUSTOMERS = {
+    page.name for page in portal_addresses if str(page.pattern).startswith("portal/")
+}
 
 
 class AccessTest(TestCase):
     def _answers(self, *, leave_out: set[str]) -> Iterator[tuple[str, HttpResponse]]:
         """The address and the answer of every other page, opened and sent."""
-        for page in main_addresses + account_addresses + stock_addresses:
+        for page in main_addresses + account_addresses + stock_addresses + portal_addresses:
             if page.name in leave_out:
                 continue
             address = reverse(page.name, kwargs=dict.fromkeys(page.pattern.converters, 1))
@@ -72,6 +80,7 @@ class AccessTest(TestCase):
         ordinary = PUBLIC_PAGES | PAGES_FOR_EVERY_ACCOUNT
         accounts = [
             (create_user("someone", roles=()), ordinary),
+            (create_buyer(create_customer()), ordinary | PAGES_FOR_CUSTOMERS),
             (create_user("manager", roles=ALL_ROLES), ordinary | self._office_pages()),
         ]
         for account, own_pages in accounts:
@@ -81,7 +90,8 @@ class AccessTest(TestCase):
 
     @staticmethod
     def _office_pages() -> set[str]:
-        return {page.name for page in main_addresses + stock_addresses}
+        pages = main_addresses + stock_addresses + portal_addresses
+        return {page.name for page in pages} - PAGES_FOR_CUSTOMERS
 
 
 class LinksTest(TestCase):
@@ -100,6 +110,10 @@ class LinksTest(TestCase):
         ProductListEntry.objects.create(product_list=favourites, product_id=1)
         chai = Product.objects.get(pk=1)
         cls.purchase = create_purchase({chai: 10})
+        alfreds = Customer.objects.get(pk="ALFKI")
+        cls.buyer = create_buyer(alfreds)
+        cls.quote = create_quote(alfreds, {chai: 5})
+        make_offer(cls.quote, cls.manager)
 
     def _follow_all_links(self) -> dict[str, int]:
         """Every address that can be reached from the front page, with its answer."""
@@ -107,7 +121,8 @@ class LinksTest(TestCase):
         to_visit = ["/"]
         while to_visit:
             address = to_visit.pop()
-            response = self.client.get(address)
+            # The front page sends a customer on to the portal
+            response = self.client.get(address, follow=address == "/")
             answers[address] = response.status_code
             if response["Content-Type"].startswith("text/html"):
                 to_visit += {
@@ -124,10 +139,18 @@ class LinksTest(TestCase):
             (None, {"/products/4/", "/sign-up/"}),
             (create_user(roles=()), {"/products/4/", "/account/product-lists/"}),
             (
+                self.buyer,
+                {
+                    "/portal/orders/3/", "/portal/orders/new/?again=3", "/portal/orders/new/?product=1",
+                    f"/portal/quotes/{self.quote.pk}/",
+                },
+            ),
+            (
                 self.manager,
                 {
                     "/orders/new/", "/orders/4/", "/products/1/stock/", "/purchases/new/2/",
-                    self.purchase.get_absolute_url(),
+                    self.purchase.get_absolute_url(), self.quote.get_absolute_url(),
+                    "/customers/ALFKI/portal/",
                 },
             ),
         ]
@@ -159,7 +182,11 @@ class QueriesTest(TestCase):
         "/customers/", "/customers/ALFKI/", "/demographics/", "/employees/", "/employees/1/",
         "/organisation/", "/statistics/", "/account/product-lists/",
         "/account/product-lists/list-details/1/", "/", "/purchases/", "/purchases/what-to-buy/",
-        "/purchases/new/1/", "/products/1/stock/",
+        "/purchases/new/1/", "/products/1/stock/", "/quotes/", "/customers/ALFKI/portal/",
+    )
+    PAGES_OF_THE_CUSTOMER = (
+        "/portal/", "/portal/orders/", "/portal/orders/3/", "/portal/orders/new/",
+        "/portal/orders/new/?again=3", "/portal/quotes/", "/portal/quotes/new/", "/products/1/",
     )
 
     @classmethod
@@ -170,6 +197,10 @@ class QueriesTest(TestCase):
         cls.product_list = ProductList.objects.create(product_list_id=1, user=cls.manager, name="First")
         cls.chai = Product.objects.get(pk=1)
         cls.purchase = create_purchase({cls.chai: 10})
+        cls.alfreds = Customer.objects.get(pk="ALFKI")
+        cls.buyer = create_buyer(cls.alfreds)
+        cls.quote = create_quote(cls.alfreds, {cls.chai: 5})
+        make_offer(cls.quote, cls.manager)
         cls._add_rows("1")
 
     @classmethod
@@ -195,16 +226,26 @@ class QueriesTest(TestCase):
         ProductListEntry.objects.create(product_list=cls.product_list, product=product)
         ProductList.objects.create(user=cls.manager, name=f"Another {number}")
         create_line(Order.objects.get(pk=3), product)
+        create_buyer(cls.alfreds, f"buyer {number}")
+        access.invite(cls.alfreds, invited_by=cls.manager)
+        create_quote(cls.alfreds, {product: 5, cls.chai: 5})
+        QuoteLine.objects.create(quote=cls.quote, product=product, quantity=1, offered_price=1)
 
-    def _count_queries(self) -> dict[str, int]:
-        """The number of queries for each page, by address."""
+    def _count_queries(self) -> dict[tuple[str, str], int]:
+        """The number of queries for each page, by account and address."""
         reports = (reverse(report.url_name) for report in REPORTS)
-        self.client.force_login(self.manager)
+        details = (self.purchase.get_absolute_url(), self.quote.get_absolute_url())
+        pages = {
+            self.manager: (*self.PAGES, *reports, *details),
+            self.buyer: (*self.PAGES_OF_THE_CUSTOMER, f"/portal/quotes/{self.quote.pk}/"),
+        }
         counts = {}
-        for address in (*self.PAGES, *reports, self.purchase.get_absolute_url()):
-            with CaptureQueriesContext(connection) as queries:
-                self.assertEqual(self.client.get(address).status_code, 200)
-            counts[address] = len(queries)
+        for account, addresses in pages.items():
+            self.client.force_login(account)
+            for address in addresses:
+                with CaptureQueriesContext(connection) as queries:
+                    self.assertEqual(self.client.get(address).status_code, 200)
+                counts[account.username, address] = len(queries)
         return counts
 
     def test_more_rows_do_not_mean_more_queries(self):
@@ -241,7 +282,10 @@ class RolesTest(TestCase):
     def test_the_roles_are_there_from_the_start(self):
         roles = {
             "Office": {"view_order"},
-            "Sales": {"view_order", "add_placedorder", "delete_placedorder"},
+            "Sales": {
+                "view_order", "add_placedorder", "delete_placedorder",
+                "add_customeraccess", "delete_customeraccess", "change_quote",
+            },
             "Purchasing": {"view_order", "add_purchase", "delete_purchase"},
             "Warehouse": {
                 "view_order", "change_placedorder", "change_purchase", "add_stockmovement",

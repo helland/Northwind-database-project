@@ -1,0 +1,24 @@
+{# A short table without a filter. Needs: orders #}
+{% load northwind %}
+<div class="table-responsive">
+    <table class="table table-striped compact-on-phone">
+        <thead class="table-dark">
+            <tr>
+                <th>Order</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th class="text-end">Value</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in orders %}
+            <tr>
+                <td><a href="{% url 'my-order' order.pk %}">{{ order.pk }}</a></td>
+                <td class="text-nowrap">{{ order.order_date|day }}</td>
+                <td>{{ order.status|badge }}</td>
+                <td class="text-end">{{ order.value|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

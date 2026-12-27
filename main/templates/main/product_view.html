@@ -50,6 +50,12 @@
     <div class="col-md-6">
         <div class="card h-100">
             <div class="card-body">
+                {% if can_order %}
+                <div class="d-flex flex-wrap gap-2 mb-4">
+                    <a class="btn btn-primary" href="{% url 'place-order' %}?product={{ product.pk }}"><i class="bi bi-cart-plus"></i> Order this product</a>
+                    <a class="btn btn-outline-primary" href="{% url 'ask-for-quote' %}?product={{ product.pk }}"><i class="bi bi-chat-dots"></i> Ask for a quote</a>
+                </div>
+                {% endif %}
                 <h2 class="h5 card-title">Add to one of your lists</h2>
                 <form method="post" action="{% url 'add-to-product-list' product.product_id %}">
                     {% csrf_token %}

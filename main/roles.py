@@ -2,7 +2,8 @@
 Who may see and do what.
 
 The roles are Django groups. An administrator gives them to people in the admin, under Users. An
-account without a role can only make product lists, and a superuser may do everything.
+account without a role can only make product lists, and a superuser may do everything. Customers
+have no role, see ``portal.decorators``.
 """
 
 from __future__ import annotations
@@ -26,10 +27,20 @@ PLACE_PURCHASES = "stock.add_purchase"
 RECEIVE_GOODS = "stock.change_purchase"
 CANCEL_PURCHASES = "stock.delete_purchase"
 COUNT_STOCK = "stock.add_stockmovement"
+INVITE_CUSTOMERS = "portal.add_customeraccess"
+REMOVE_CUSTOMERS = "portal.delete_customeraccess"
+ANSWER_QUOTES = "portal.change_quote"
 
 ROLES = {
     "Office": (SEE_OFFICE,),
-    "Sales": (SEE_OFFICE, PLACE_ORDERS, CANCEL_ORDERS),
+    "Sales": (
+        SEE_OFFICE,
+        PLACE_ORDERS,
+        CANCEL_ORDERS,
+        INVITE_CUSTOMERS,
+        REMOVE_CUSTOMERS,
+        ANSWER_QUOTES,
+    ),
     "Purchasing": (SEE_OFFICE, PLACE_PURCHASES, CANCEL_PURCHASES),
     "Warehouse": (SEE_OFFICE, SHIP_ORDERS, RECEIVE_GOODS, COUNT_STOCK),
 }

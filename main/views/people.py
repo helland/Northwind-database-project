@@ -3,6 +3,8 @@
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
+from portal.services.quotes import get_all_quotes
+
 from ..figures import sales_figures
 from ..roles import SEE_OFFICE, only_for
 from ..services import people, sales
@@ -18,13 +20,14 @@ def customers_view(request: HttpRequest) -> HttpResponse:
 
 @only_for(SEE_OFFICE)
 def customer_view(request: HttpRequest, customer_id: str) -> HttpResponse:
-    """One customer with every order."""
+    """One customer with every order and quote."""
     customer = get_object_or_404(people.get_all_customers(), pk=customer_id)
     return render(request, "main/customer_view.html", {
         "customer": customer,
         "figures": sales_figures(sales.totals_for(order__customer=customer)),
         "orders": get_all_orders().filter(customer=customer),
         "cancelled_orders": customer.cancelled_orders.select_related("cancelled_by"),
+        "quotes": get_all_quotes().filter(customer=customer),
     })
 
 

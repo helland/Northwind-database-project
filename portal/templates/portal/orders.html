@@ -1,0 +1,18 @@
+{% extends 'main/base.html' %}
+
+{% block title %}My orders - Northwind{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end">
+    <h1 class="mt-3"><i class="bi bi-receipt"></i> My orders</h1>
+    <a class="btn btn-primary mb-2" href="{% url 'place-order' %}"><i class="bi bi-plus-circle"></i> New order</a>
+</div>
+<hr>
+
+{% if orders %}
+{% include 'portal/includes/orders_table.html' %}
+{% else %}
+<div class="alert alert-info">You haven't ordered anything yet.</div>
+{% endif %}
+{% include 'main/includes/cancelled_orders.html' %}
+{% endblock %}

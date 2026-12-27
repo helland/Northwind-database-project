@@ -1,0 +1,39 @@
+{% extends 'main/base.html' %}
+{% load northwind %}
+
+{% block title %}Order {{ order.pk }} - Northwind{% endblock %}
+
+{% block content %}
+<div class="d-none d-print-flex justify-content-between mb-4">
+    <strong class="fs-3">Northwind Traders</strong>
+    <strong class="fs-3">Invoice</strong>
+</div>
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
+    <h1 class="mt-3 mb-0">
+        Order {{ order.pk }}
+        <small class="fs-5 d-print-none">{{ order.status|badge }}</small>
+    </h1>
+    <div class="d-flex flex-wrap gap-2 d-print-none">
+        <button type="button" class="btn btn-outline-primary" data-print>
+            <i class="bi bi-printer"></i> Print invoice
+        </button>
+        <a class="btn btn-primary" href="{% url 'place-order' %}?again={{ order.pk }}">
+            <i class="bi bi-arrow-repeat"></i> Order again
+        </a>
+        {% if can_cancel %}
+        <form method="post" action="{% url 'cancel-my-order' order.pk %}" data-confirm="Cancel order {{ order.pk }}?">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Cancel order</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+<hr>
+
+{% include 'main/includes/invoice.html' %}
+
+<a href="{% url 'my-orders' %}" class="btn btn-outline-secondary mt-3 d-print-none">
+    <i class="bi bi-arrow-left"></i> My orders
+</a>
+{% endblock %}
