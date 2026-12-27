@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "account.apps.AccountConfig",
     "stock.apps.StockConfig",
     "portal.apps.PortalConfig",
+    "simulation.apps.SimulationConfig",
 ]
 
 MIDDLEWARE = [

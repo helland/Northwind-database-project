@@ -5,6 +5,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from portal.services.quotes import count_quotes
+from simulation.models import Simulation
 from stock.services import inventory
 from stock.services.purchases import count_purchases
 
@@ -18,7 +19,10 @@ from ..services.search import search
 def home(request: HttpRequest) -> HttpResponse:
     """The front page. The office sees what there is to do, and customers have their own."""
     if request.user.has_perm(SEE_OFFICE):
-        return render(request, "main/home.html", {"figures": _to_do()})
+        return render(request, "main/home.html", {
+            "figures": _to_do(),
+            "simulation": Simulation.objects.first(),
+        })
     if hasattr(request.user, "customer_access"):
         return redirect("portal")
     return render(request, "main/home.html")

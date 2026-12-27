@@ -42,6 +42,13 @@
             </div>
         </div>
     </div>
+    {% if simulation %}
+    <p class="small text-muted mt-4 mb-0">
+        Northwind's own orders end on {{ simulation.started_on|date:"j F Y" }}, {{ simulation.years_moved }} years
+        later than in real life. From there a simulator carries on, so far until
+        {{ simulation.simulated_until|date:"j F Y" }}.{% if simulation.is_paused %} It is paused.{% endif %}
+    </p>
+    {% endif %}
     {% elif user.is_authenticated %}
     <p>
         You can look around in the <a href="{% url 'products' %}">products</a> and put them in

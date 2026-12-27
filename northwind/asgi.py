@@ -14,3 +14,8 @@ from django.core.asgi import get_asgi_application
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'northwind.settings')
 
 application = get_asgi_application()
+
+# The simulator uses the models, and those are only there from here on
+from simulation import background  # noqa: E402
+
+background.start()
