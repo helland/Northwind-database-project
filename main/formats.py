@@ -7,8 +7,10 @@ from decimal import Decimal
 
 from django.utils.dateformat import format as format_date
 
+from stock.models import PurchaseStatus, StockStatus
+
 from .fields import to_cents
-from .models import OrderStatus, StockStatus
+from .models import OrderStatus
 
 NO_VALUE = "-"
 
@@ -22,7 +24,13 @@ STATUS_COLOURS = {
     OrderStatus.OVERDUE: "danger",
     OrderStatus.SHIPPED: "success",
     OrderStatus.SHIPPED_LATE: "warning",
+    PurchaseStatus.OPEN: "primary",
+    PurchaseStatus.OVERDUE: "danger",
+    PurchaseStatus.RECEIVED: "success",
+    PurchaseStatus.CANCELLED: "secondary",
 }
+
+Status = OrderStatus | PurchaseStatus | StockStatus
 
 Number = Decimal | float | int
 
@@ -61,5 +69,5 @@ def text(value: str | None) -> str:
     return (value or "").strip() or NO_VALUE
 
 
-def status(value: OrderStatus | StockStatus) -> str:
+def status(value: Status) -> str:
     return str(value.label)

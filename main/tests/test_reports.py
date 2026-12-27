@@ -106,13 +106,13 @@ class ReportTablesTest(ReportTestCase):
             ],
             "inventory": [
                 [
-                    "Product", "Status", "In stock", "On order", "Reorder level", "Price",
-                    "Stock value", "Category", "Supplier",
+                    "Product", "Status", "In stock", "On order", "Days left", "Sold in 90 days",
+                    "Reorder level", "Price", "Stock value", "Category", "Supplier",
                 ],
-                ["Chai", "In stock", "39", "0", "10", "$18.00", "$702.00", "Beverages", "Exotic Liquids"],
-                ["Aniseed Syrup", "On order", "13", "70", "25", "$10.00", "$130.00", "Condiments", "Exotic Liquids"],
-                ["Gumbo Mix", "Reorder", "5", "0", "5", "$21.35", "$106.75", "Condiments", "Cajun Delights"],
-                ["Tofu", "Discontinued", "2", "0", "0", "$23.25", "$46.50", "Produce", "Mayumi's"],
+                ["Chai", "In stock", "39", "0", "175", "20", "10", "$18.00", "$702.00", "Beverages", "Exotic Liquids"],
+                ["Aniseed Syrup", "On order", "13", "70", "167", "7", "25", "$10.00", "$130.00", "Condiments", "Exotic Liquids"],
+                ["Gumbo Mix", "Reorder", "5", "0", "450", "1", "5", "$21.35", "$106.75", "Condiments", "Cajun Delights"],
+                ["Tofu", "Discontinued", "2", "0", "-", "0", "0", "$23.25", "$46.50", "Produce", "Mayumi's"],
             ],
         }
         self.assertEqual(len(tables), len(REPORTS))
@@ -241,6 +241,9 @@ class ReportFilterTest(ReportTestCase):
         response = self.client.get("/statistics/inventory/", {"category": "2"})
         self.assertEqual([row[0] for row in read_table(response)], ["Product", "Aniseed Syrup", "Gumbo Mix"])
         self.assertEqual(_figures(response)["Stock value"], "$236.75")
+        self.assertIn("10 x Gumbo Mix", read_text(response))
+        response = self.client.get("/statistics/inventory/", {"category": "1"})
+        self.assertContains(response, "Every product has enough in stock or on order.")
 
     def test_a_filter_with_a_mistake_is_explained(self):
         mistakes = [
@@ -362,38 +365,6 @@ class ReportChartTest(ReportTestCase):
         self.assertNotContains(response, "<script>alert(1)")
 
 
-class PurchasesTest(ReportTestCase):
-    def test_a_purchase_brings_the_stock_to_twice_the_reorder_level(self):
-        response = self.client.get("/statistics/inventory/")
-        self.assertContains(response, "Cajun Delights")
-        self.assertEqual(self._purchases(response), {"Cajun Delights": [("Gumbo Mix", 5)]})
-
-    def test_units_on_their_way_are_counted_and_at_least_one_is_bought(self):
-        create_product(product_name="Almost there", units_in_stock=3, units_on_order=4, reorder_level=8)
-        create_product(product_name="No level", units_in_stock=0, units_on_order=0, reorder_level=0)
-        create_product(product_name="No supplier", supplier=None, units_in_stock=0, units_on_order=None, reorder_level=2)
-        response = self.client.get("/statistics/inventory/")
-        self.assertEqual(
-            self._purchases(response),
-            {
-                "Exotic Liquids": [("Almost there", 9), ("No level", 1)],
-                "Cajun Delights": [("Gumbo Mix", 5)],
-                "None": [("No supplier", 4)],
-            },
-        )
-
-    def test_nothing_to_buy(self):
-        response = self.client.get("/statistics/inventory/", {"category": "1"})
-        self.assertContains(response, "Every product has enough in stock or on order.")
-
-    @staticmethod
-    def _purchases(response: HttpResponse) -> dict[str, list[tuple[str, int]]]:
-        return {
-            str(supplier): [(purchase.product.product_name, purchase.quantity) for purchase in products]
-            for supplier, products in response.context["purchases"].items()
-        }
-
-
 class DashboardTest(ReportTestCase):
     def test_the_dashboard_sums_up_the_business(self):
         response = self.client.get("/statistics/")
@@ -425,5 +396,5 @@ class EmptyReportsTest(TestCase):
         create_product(unit_price=None, supplier=None, category=None, units_in_stock=None)
         self.assertEqual(
             read_table(self.client.get("/statistics/inventory/"))[1],
-            ["Test Product", "Reorder", "0", "10", "20", "-", "$0.00", "-", "-"],
+            ["Test Product", "Reorder", "0", "10", "-", "0", "20", "-", "$0.00", "-", "-"],
         )

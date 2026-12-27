@@ -1,0 +1,9 @@
+{# The buttons that narrow a list down to one status. Needs: status_buttons #}
+<ul class="nav nav-pills mb-3">
+    {% for button in status_buttons %}
+    <li class="nav-item">
+        <a class="nav-link{% if button.is_chosen %} active{% endif %}"{% if button.is_chosen %} aria-current="page"{% endif %}
+           href="{% querystring status=button.status|default:None shipper=None %}">{{ button.title }} ({{ button.number }})</a>
+    </li>
+    {% endfor %}
+</ul>

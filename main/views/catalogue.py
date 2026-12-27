@@ -4,8 +4,10 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
 from account.forms import AddToListForm
+from stock.services import inventory, purchases
 
 from ..figures import sales_figures
+from ..roles import SEE_OFFICE
 from ..services import catalogue, sales
 from ..services.orders import get_order_lines
 
@@ -19,14 +21,17 @@ def products_view(request: HttpRequest) -> HttpResponse:
 
 
 def product_view(request: HttpRequest, product_id: int) -> HttpResponse:
-    """One product. Members also see its sales and can put it in a list."""
+    """One product. The office also sees its sales."""
     product = get_object_or_404(catalogue.get_all_products(), pk=product_id)
     context = {"product": product}
     if request.user.is_authenticated:
+        context["list_form"] = AddToListForm(request.user)
+    if request.user.has_perm(SEE_OFFICE):
         context |= {
+            "level": inventory.get_level(product),
+            "incoming": purchases.get_incoming(product),
             "figures": sales_figures(sales.totals_for(product=product), units=True),
             "recent_lines": get_order_lines().filter(product=product)[:RECENT_ORDER_LINES],
-            "list_form": AddToListForm(request.user),
         }
     return render(request, "main/product_view.html", context)
 
@@ -38,16 +43,17 @@ def suppliers_view(request: HttpRequest) -> HttpResponse:
 
 
 def supplier_view(request: HttpRequest, supplier_id: int) -> HttpResponse:
-    """One supplier with its products. Members also see what those products brought in."""
+    """One supplier with its products. The office also sees its sales and purchases."""
     supplier = get_object_or_404(catalogue.get_all_suppliers(), pk=supplier_id)
     context = {
         "supplier": supplier,
         "products": catalogue.get_all_products().filter(supplier=supplier),
     }
-    if request.user.is_authenticated:
-        context["figures"] = sales_figures(
-            sales.totals_for(product__supplier=supplier), units=True
-        )
+    if request.user.has_perm(SEE_OFFICE):
+        context |= {
+            "figures": sales_figures(sales.totals_for(product__supplier=supplier), units=True),
+            "purchases": purchases.get_all_purchases().filter(supplier=supplier),
+        }
     return render(request, "main/supplier_view.html", context)
 
 

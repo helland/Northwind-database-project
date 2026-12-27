@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     # Project apps
     "main.apps.MainConfig",
     "account.apps.AccountConfig",
+    "stock.apps.StockConfig",
 ]
 
 MIDDLEWARE = [

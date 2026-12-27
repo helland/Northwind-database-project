@@ -1,8 +1,8 @@
 """
 Orders: the list, one order with its lines, and placing, shipping and cancelling orders.
 
-The site only ever changes orders that were placed on it. Those have a ``PlacedOrder``, so they can
-be told apart from Northwind's own orders and removed again.
+People can only change orders that were placed on this site. Those have a ``PlacedOrder``, so they
+can be told apart from Northwind's own orders and removed again.
 """
 
 from __future__ import annotations
@@ -18,13 +18,17 @@ from django.db.models import Count, F, Max, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from stock.models import MovementReason
+from stock.services import ledger
+
 from ..models import (
+    CancelledOrder,
     Customer,
     Employee,
     Order,
     OrderDetail,
+    Origin,
     PlacedOrder,
-    Product,
     Shipper,
 )
 from .amounts import AMOUNT, line_total, total
@@ -35,19 +39,12 @@ SHIPPED_LATE = Q(shipped_date__gt=F("required_date"))
 
 @dataclass(frozen=True)
 class NewLine:
-    """One product on an order that is about to be placed."""
+    """One product on an order that is about to be placed, at today's price unless it has its own."""
 
     product_id: int
     quantity: int
     discount: Decimal = Decimal(0)
-
-
-class NotEnoughStock(Exception):
-    """An order asks for more than there is. ``in_stock`` has the units left per product id."""
-
-    def __init__(self, in_stock: dict[int, int]) -> None:
-        super().__init__(f"Not enough stock of products {sorted(in_stock)}")
-        self.in_stock = in_stock
+    unit_price: Decimal | None = None
 
 
 class OrderNotOpen(Exception):
@@ -66,12 +63,18 @@ def get_all_orders() -> QuerySet[Order]:
 
 
 def count_orders() -> dict[str, int]:
-    """How many orders there are, and how many of them are open or were shipped late."""
+    """How many orders there are, and how many of them are open, overdue or were shipped late."""
     return Order.objects.aggregate(
         all=Count("order_id"),
         open=Count("order_id", filter=OPEN),
+        overdue=Count("order_id", filter=is_overdue()),
         shipped_late=Count("order_id", filter=SHIPPED_LATE),
     )
+
+
+def is_overdue() -> Q:
+    """Condition for the open orders that should have been shipped before today."""
+    return OPEN & Q(required_date__lt=timezone.localdate())
 
 
 def get_order_lines() -> QuerySet[OrderDetail]:
@@ -84,22 +87,25 @@ def get_order_lines() -> QuerySet[OrderDetail]:
 @transaction.atomic
 def place_order(
     *,
-    placed_by: User,
     customer: Customer,
-    employee: Employee,
+    employee: Employee | None,
     shipper: Shipper,
     required_date: date,
     freight: Decimal,
     lines: Iterable[NewLine],
+    origin: Origin,
+    placed_by: User | None = None,
+    on: date | None = None,
 ) -> Order:
-    """Save a new order for today at today's prices, and take its products out of stock."""
+    """Save a new order and take its products out of stock. Without a date it is for today."""
     lines = list(lines)
-    products = _take_out_of_stock(lines)
+    order_date = on or timezone.localdate()
+    products = ledger.lock_products(line.product_id for line in lines)
     order = Order.objects.create(
         order_id=_next_order_id(),
         customer=customer,
         employee=employee,
-        order_date=timezone.localdate(),
+        order_date=order_date,
         required_date=required_date,
         ship_via=shipper,
         freight=freight,
@@ -114,44 +120,36 @@ def place_order(
         OrderDetail(
             order=order,
             product=products[line.product_id],
-            unit_price=products[line.product_id].unit_price,
+            unit_price=(
+                products[line.product_id].unit_price if line.unit_price is None else line.unit_price
+            ),
             quantity=line.quantity,
             discount=line.discount,
         )
         for line in lines
     )
-    PlacedOrder.objects.create(order=order, placed_by=placed_by)
+    PlacedOrder.objects.create(order=order, placed_by=placed_by, origin=origin)
+    ledger.move(
+        {line.product_id: -line.quantity for line in lines},
+        reason=MovementReason.SOLD,
+        on=order_date,
+        moved_by=placed_by,
+        order=order,
+    )
     return order
 
 
-def _take_out_of_stock(lines: list[NewLine]) -> dict[int, Product]:
-    """Lower the stock and return the products, locked so that nobody sells the same units twice."""
-    products = {
-        product.pk: product
-        for product in Product.objects.select_for_update()
-        .filter(pk__in=[line.product_id for line in lines])
-        .order_by("pk")
-    }
-    too_few = {
-        line.product_id: products[line.product_id].units_in_stock or 0
-        for line in lines
-        if line.quantity > (products[line.product_id].units_in_stock or 0)
-    }
-    if too_few:
-        raise NotEnoughStock(too_few)
-    for line in lines:
-        products[line.product_id].units_in_stock -= line.quantity
-    Product.objects.bulk_update(products.values(), ["units_in_stock"])
-    return products
-
-
 def _next_order_id() -> int:
-    """The number after the highest one in use. Northwind's table doesn't number orders itself."""
+    """The number after the highest one ever used. Northwind's table doesn't number orders itself."""
     if connection.vendor == "postgresql":
         # The next order waits here until this one is saved, so both get their own number
         with connection.cursor() as cursor:
             cursor.execute("LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE")
-    return (Order.objects.aggregate(highest=Max("order_id"))["highest"] or 0) + 1
+    highest = (
+        model.objects.aggregate(highest=Max("order_id"))["highest"] or 0
+        for model in (Order, CancelledOrder)
+    )
+    return max(highest) + 1
 
 
 @transaction.atomic
@@ -163,18 +161,26 @@ def ship_order(order_id: int) -> None:
 
 
 @transaction.atomic
-def cancel_order(order_id: int) -> None:
+def cancel_order(order_id: int, cancelled_by: User) -> None:
     """Remove an open order and put its products back in stock."""
-    _remove(_lock_open_order(order_id))
-
-
-@transaction.atomic
-def remove_placed_orders() -> int:
-    """Remove every order placed on this site, shipped or not, and return how many there were."""
-    placements = list(PlacedOrder.objects.select_for_update())
-    for placement in placements:
-        _remove(placement)
-    return len(placements)
+    order = _lock_open_order(order_id).order
+    lines = order.details.order_by("product_id")
+    CancelledOrder.objects.create(
+        order_id=order.pk,
+        customer=order.customer,
+        order_date=order.order_date,
+        value=sum(line.line_total for line in lines),
+        cancelled_by=cancelled_by,
+    )
+    ledger.move(
+        {line.product_id: line.quantity for line in lines},
+        reason=MovementReason.CANCELLED,
+        on=timezone.localdate(),
+        moved_by=cancelled_by,
+        order=order,
+    )
+    lines.delete()
+    order.delete()
 
 
 def _lock_open_order(order_id: int) -> PlacedOrder:
@@ -185,13 +191,3 @@ def _lock_open_order(order_id: int) -> PlacedOrder:
     if placement is None or placement.order.shipped_date:
         raise OrderNotOpen
     return placement
-
-
-def _remove(placement: PlacedOrder) -> None:
-    lines = placement.order.details.order_by("product_id")
-    for line in lines:
-        Product.objects.filter(pk=line.product_id).update(
-            units_in_stock=Coalesce("units_in_stock", 0) + line.quantity
-        )
-    lines.delete()
-    placement.order.delete()

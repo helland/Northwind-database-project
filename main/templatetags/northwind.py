@@ -5,7 +5,6 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
 from .. import formats
-from ..models import OrderStatus, StockStatus
 
 register = template.Library()
 
@@ -14,7 +13,7 @@ register.filter("day", formats.day, expects_localtime=True)
 
 
 @register.filter
-def badge(status: OrderStatus | StockStatus) -> SafeString:
+def badge(status: formats.Status) -> SafeString:
     """The status as a coloured label."""
     colour = formats.STATUS_COLOURS[status]
     return format_html('<span class="badge text-bg-{}">{}</span>', colour, status.label)

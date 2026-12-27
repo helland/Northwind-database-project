@@ -1,4 +1,4 @@
-"""Reads a page, so that a test can compare what a visitor sees and follow the links."""
+"""Reads a page, so that a test can compare what a visitor sees, follow links and send forms."""
 
 from __future__ import annotations
 
@@ -25,9 +25,19 @@ def read_links(response: HttpResponse) -> list[str]:
     return _read(response).links
 
 
+def read_fields(response: HttpResponse) -> dict[str, str]:
+    """What the inputs on the page hold and what its buttons would send, by name."""
+    return _read(response).fields
+
+
 def read_text(response: HttpResponse) -> str:
     """All text on the page, with single spaces."""
     return " ".join("".join(_read(response).text).split())
+
+
+def read_messages(response: HttpResponse) -> list[str]:
+    """What the site says above the page after someone did something."""
+    return [str(message) for message in response.context["messages"]]
 
 
 def read_files(response: HttpResponse) -> list[str]:
@@ -47,6 +57,7 @@ class _PageReader(HTMLParser):
         self.tables: list[Rows] = []
         self.links: list[str] = []
         self.files: list[str] = []
+        self.fields: dict[str, str] = {}
         self.text: list[str] = []
         self._cell: list[str] | None = None
 
@@ -59,6 +70,8 @@ class _PageReader(HTMLParser):
             self._cell = []
         elif tag == "a":
             self.links.append(dict(attrs)["href"] or "")
+        elif tag in ("input", "button") and "name" in dict(attrs):
+            self.fields[dict(attrs)["name"]] = dict(attrs).get("value") or ""
         elif tag == "link":
             self.files.append(dict(attrs)["href"] or "")
         elif tag == "script" and "src" in dict(attrs):

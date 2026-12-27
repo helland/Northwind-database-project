@@ -9,11 +9,7 @@ from django.test import TestCase
 
 from main.models import ProductList, ProductListEntry
 from main.tests.factories import create_product, create_user
-from main.tests.page_reader import read_table
-
-
-def _messages(response: HttpResponse) -> list[str]:
-    return [str(message) for message in response.context["messages"]]
+from main.tests.page_reader import read_messages, read_table
 
 
 class ProductListTestCase(TestCase):
@@ -90,7 +86,7 @@ class ListPageTest(ProductListTestCase):
             self.address, {f"quantity-{self.chai.pk}": 5, f"quantity-{self.syrup.pk}": 3}, follow=True
         )
         self.assertRedirects(response, self.address)
-        self.assertEqual(_messages(response), ["The list is saved."])
+        self.assertEqual(read_messages(response), ["The list is saved."])
         self.assert_quantities(self.breakfast, Chai=5, Syrup=3)
 
     def test_a_wrong_quantity_is_explained_and_nothing_is_saved(self):
@@ -125,7 +121,7 @@ class ListPageTest(ProductListTestCase):
             response = self.client.post(
                 f"{self.address}add/", {"product": self.tofu.pk, "quantity": quantity}, follow=True
             )
-            self.assertEqual(_messages(response), ["Tofu is in the list."])
+            self.assertEqual(read_messages(response), ["Tofu is in the list."])
         self.assert_quantities(self.breakfast, Chai=2, Syrup=1, Tofu=7)
 
     def test_adding_more_stops_at_the_highest_quantity(self):
@@ -150,7 +146,7 @@ class ListPageTest(ProductListTestCase):
     def test_deleting_a_list(self):
         response = self.client.post(f"{self.address}delete/", follow=True)
         self.assertRedirects(response, "/account/product-lists/")
-        self.assertEqual(_messages(response), ["The list Breakfast is deleted."])
+        self.assertEqual(read_messages(response), ["The list Breakfast is deleted."])
         self.assertEqual(list(ProductList.objects.all()), [self.other_list])
 
     def test_a_link_can_not_change_a_list(self):
@@ -184,7 +180,7 @@ class AddFromProductPageTest(ProductListTestCase):
     def test_to_one_of_your_lists(self):
         response = self._add(product_list=self.breakfast.pk, quantity=6)
         self.assertRedirects(response, f"/products/{self.tofu.pk}/")
-        self.assertEqual(_messages(response), ["Tofu is in the list Breakfast."])
+        self.assertEqual(read_messages(response), ["Tofu is in the list Breakfast."])
         self.assert_quantities(self.breakfast, Chai=2, Syrup=1, Tofu=6)
 
     def test_to_a_new_list(self):
@@ -199,7 +195,7 @@ class AddFromProductPageTest(ProductListTestCase):
         for data in ({"product_list": self.other_list.pk, "quantity": 1}, {"quantity": 0}):
             with self.subTest(data=data):
                 self.assertEqual(
-                    _messages(self._add(**data)),
+                    read_messages(self._add(**data)),
                     ["Choose one of your lists and a quantity from 1 to 9,999."],
                 )
         self.assert_quantities(self.other_list, Chai=1)

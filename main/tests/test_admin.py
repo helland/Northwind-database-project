@@ -13,6 +13,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from ..models import (
+    CancelledOrder,
     Customer,
     CustomerDemographic,
     Order,
@@ -41,6 +42,7 @@ class AdminTest(TestCase):
         favourites = ProductList.objects.create(user=cls.administrator, name="Favourites")
         ProductListEntry.objects.create(product_list=favourites, product_id=1)
         PlacedOrder.objects.create(order_id=4, placed_by=cls.administrator)
+        CancelledOrder.objects.create(order_id=5, value=0)
 
     def setUp(self):
         self.client.force_login(self.administrator)
@@ -57,7 +59,7 @@ class AdminTest(TestCase):
 
     def test_every_list_and_every_row_opens(self):
         models = [model for model in apps.get_app_config("main").get_models() if admin.site.is_registered(model)]
-        self.assertEqual(len(models), 14)
+        self.assertEqual(len(models), 15)
         for model in models:
             with self.subTest(model=model.__name__):
                 rows = reverse(f"admin:main_{model._meta.model_name}_changelist")
@@ -78,6 +80,32 @@ class AdminTest(TestCase):
         )
         chai.refresh_from_db()
         self.assertEqual((chai.unit_price, chai.product_name), (Decimal("19.95"), "Chai"))
+
+    def test_only_a_new_product_gets_its_stock_here(self):
+        chai = Product.objects.get(pk=1)
+        self._save(chai, units_in_stock=1000, units_on_order=1000)
+        chai.refresh_from_db()
+        self.assertEqual((chai.units_in_stock, chai.units_on_order), (39, 0))
+        self.client.post(
+            reverse("admin:main_product_add"),
+            {"product_id": 5, "product_name": "Coffee", "discontinued": 0, "units_in_stock": 8},
+        )
+        self.assertEqual(Product.objects.get(pk=5).units_in_stock, 8)
+
+    def test_a_product_can_not_have_less_than_nothing(self):
+        response = self.client.post(
+            reverse("admin:main_product_add"),
+            {
+                "product_id": 5, "product_name": "Coffee", "discontinued": 0,
+                "units_in_stock": -1, "reorder_level": -1,
+            },
+        )
+        errors = response.context["adminform"].form.errors
+        self.assertEqual(set(errors), {"units_in_stock", "reorder_level"})
+        self.assertFalse(Product.objects.filter(pk=5).exists())
+
+    def test_an_order_can_not_be_added_here_because_its_products_can_not(self):
+        self.assertEqual(self.client.get(reverse("admin:main_order_add")).status_code, 403)
 
     def test_an_order_shows_its_lines_and_keeps_them(self):
         order = Order.objects.get(pk=1)

@@ -13,18 +13,18 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
 from django.utils import timezone
 
+from stock.services.ledger import MAX_UNITS, NotEnoughStock
+
 from . import formats
 from .models import Category, Customer, Employee, Product, Shipper
-from .services.orders import NewLine, NotEnoughStock
+from .services.catalogue import get_products_for_sale
+from .services.orders import NewLine
 from .services.people import get_customer_countries
 from .services.sales import DiscountGroup, SalesFilter
 from .sign_in_limit import SignInLimitMixin
 
 # Northwind's own orders ask for delivery within four weeks
 USUAL_DELIVERY_TIME = timedelta(weeks=4)
-
-# The largest number that fits in the quantity column
-MAX_QUANTITY = 32_767
 
 DISCOUNTS = [("0", "None"), *((f"0.{percent:02}", f"{percent}%") for percent in (5, 10, 15, 20, 25))]
 
@@ -98,7 +98,21 @@ def _usual_required_date() -> date:
     return timezone.localdate() + USUAL_DELIVERY_TIME
 
 
-class OrderForm(forms.Form):
+class RequiredByForm(forms.Form):
+    """When the customer needs the products."""
+
+    required_date = forms.DateField(
+        label="Required by", widget=DateInput, initial=_usual_required_date
+    )
+
+    def clean_required_date(self) -> date:
+        required_date = self.cleaned_data["required_date"]
+        if required_date < timezone.localdate():
+            raise forms.ValidationError("This date has already passed.")
+        return required_date
+
+
+class OrderForm(RequiredByForm):
     """Who a new order is for and how it is delivered."""
 
     customer = forms.ModelChoiceField(
@@ -110,24 +124,14 @@ class OrderForm(forms.Form):
     shipper = forms.ModelChoiceField(
         queryset=Shipper.objects.order_by("company_name"), empty_label="Choose a shipper"
     )
-    required_date = forms.DateField(
-        label="Required by", widget=DateInput, initial=_usual_required_date
-    )
     freight = forms.DecimalField(min_value=0, max_digits=7, decimal_places=2, initial=0)
 
-    def clean_required_date(self) -> date:
-        required_date = self.cleaned_data["required_date"]
-        if required_date < timezone.localdate():
-            raise forms.ValidationError("This date has already passed.")
-        return required_date
 
-
-class OrderLineForm(forms.Form):
+class ProductLineForm(forms.Form):
     """One product on a new order. ``products`` has everything that is for sale, by id as text."""
 
     product = forms.TypedChoiceField(empty_value=None)
-    quantity = forms.IntegerField(min_value=1, max_value=MAX_QUANTITY)
-    discount = forms.TypedChoiceField(choices=DISCOUNTS, coerce=Decimal, initial="0")
+    quantity = forms.IntegerField(min_value=1, max_value=MAX_UNITS)
 
     def __init__(self, *args: Any, products: dict[str, Product], **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -143,13 +147,25 @@ class OrderLineForm(forms.Form):
         return f"{product.product_name}, {price}, {product.units_in_stock or 0} in stock"
 
 
+class OrderLineForm(ProductLineForm):
+    """One product on an order that the office places."""
+
+    discount = forms.TypedChoiceField(choices=DISCOUNTS, coerce=Decimal, initial="0")
+
+
 class BaseOrderLineFormSet(forms.BaseFormSet):
     """The products on a new order. Rows that are left empty don't count."""
 
-    def __init__(self, data: Any = None) -> None:
-        for_sale = Product.objects.filter(discontinued=0).exclude(unit_price=None)
-        products = {str(product.pk): product for product in for_sale.order_by("product_name")}
-        super().__init__(data, prefix="lines", form_kwargs={"products": products})
+    def __init__(self, data: Any = None, *, start_with: Iterable[dict[str, Any]] = ()) -> None:
+        """``start_with`` has the values of the first rows."""
+        products = {str(product.pk): product for product in get_products_for_sale()}
+        rows = list(start_with)
+        super().__init__(data, prefix="lines", initial=rows, form_kwargs={"products": products})
+        self.extra += len(rows)
+
+    def initial_form_count(self) -> int:
+        """Rows with values count as new ones too, because those may be cleared."""
+        return 0
 
     def clean(self) -> None:
         if any(self.errors):
@@ -171,7 +187,7 @@ class BaseOrderLineFormSet(forms.BaseFormSet):
             NewLine(
                 product_id=form.cleaned_data["product"].pk,
                 quantity=form.cleaned_data["quantity"],
-                discount=form.cleaned_data["discount"],
+                discount=form.cleaned_data.get("discount", Decimal(0)),
             )
             for form in self._filled_in()
         ]

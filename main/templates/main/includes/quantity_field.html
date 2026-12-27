@@ -1,0 +1,5 @@
+{# A number field in a table. Its label is only read aloud, because the header shows it. Needs: field #}
+<input type="number" name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}"
+       min="{{ field.field.min_value }}" max="{{ field.field.max_value }}"{% if field.field.required %} required{% endif %} aria-label="{{ field.label }}"
+       class="form-control form-control-sm text-end{% if field.errors %} is-invalid{% endif %}">
+{% for error in field.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}

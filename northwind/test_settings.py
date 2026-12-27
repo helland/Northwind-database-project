@@ -33,6 +33,7 @@ TEST_RUNNER = "northwind.test_runner.ManagedModelTestRunner"
 MIGRATION_MODULES = {
     "main": None,
     "account": None,
+    "stock": None,
     "auth": None,
     "contenttypes": None,
     "sessions": None,

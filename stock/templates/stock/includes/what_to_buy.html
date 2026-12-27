@@ -1,0 +1,34 @@
+{# What is running low, with a card per supplier. Needs: purchases, from suggest_purchases, and heading_level, for the names of the suppliers #}
+{% if purchases %}
+<p class="text-muted">
+    Products that are at their reorder level or sold out within 30 days, counting what is on its way.
+    With these units they last 60 days and are at twice their reorder level or more.
+</p>
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+    {% for supplier, levels in purchases.items %}
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-body d-flex flex-column align-items-start">
+                <h{{ heading_level }} class="h6">
+                    {% if supplier %}<a href="{{ supplier.get_absolute_url }}">{{ supplier.company_name }}</a>{% else %}No supplier{% endif %}
+                </h{{ heading_level }}>
+                <ul>
+                    {% for level in levels %}
+                    <li>
+                        {{ level.to_buy }} x <a href="{{ level.product.get_absolute_url }}">{{ level.product.product_name }}</a>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% if supplier and perms.stock.add_purchase %}
+                <a class="btn btn-sm btn-primary mt-auto" href="{% url 'new-purchase' supplier.supplier_id %}">
+                    Order from this supplier
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p>Nothing right now. Every product has enough in stock or on order.</p>
+{% endif %}

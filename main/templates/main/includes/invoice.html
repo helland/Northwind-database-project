@@ -1,0 +1,36 @@
+{# An order as an invoice. Only the office gets links to people. Needs: order, lines, to_pay #}
+<div class="row g-4 mb-4">
+    <div class="col-sm-6 col-md-4">
+        <h2 class="h6">Customer</h2>
+        {% if order.customer %}
+        {% if perms.main.view_order %}<a href="{{ order.customer.get_absolute_url }}">{{ order.customer.company_name }}</a>{% else %}{{ order.customer.company_name }}{% endif %}<br>
+        {{ order.customer.contact_name|default:"" }}<br>
+        {{ order.customer.phone|default:"" }}
+        {% else %}-{% endif %}
+    </div>
+    <div class="col-sm-6 col-md-4">
+        <h2 class="h6">Ship to</h2>
+        {{ order.ship_name|default:"-" }}<br>
+        {{ order.ship_address|default:"" }}<br>
+        {{ order.ship_postal_code|default:"" }} {{ order.ship_city|default:"" }} {{ order.ship_region|default:"" }}<br>
+        {{ order.ship_country|default:"" }}
+    </div>
+    <div class="col-md-4">
+        <dl class="row mb-0">
+            <dt class="col-6">Ordered</dt>
+            <dd class="col-6 mb-1">{{ order.order_date|date:"j M Y"|default:"-" }}</dd>
+            <dt class="col-6">Required by</dt>
+            <dd class="col-6 mb-1">{{ order.required_date|date:"j M Y"|default:"-" }}</dd>
+            <dt class="col-6">Shipped</dt>
+            <dd class="col-6 mb-1">{{ order.shipped_date|date:"j M Y"|default:"Not yet" }}</dd>
+            <dt class="col-6">Shipper</dt>
+            <dd class="col-6 mb-1">{{ order.ship_via.company_name|default:"-" }}</dd>
+            <dt class="col-6">Sales contact</dt>
+            <dd class="col-6 mb-1">
+                {% if not order.employee %}-{% elif perms.main.view_order %}<a href="{{ order.employee.get_absolute_url }}">{{ order.employee.full_name }}</a>{% else %}{{ order.employee.full_name }}{% endif %}
+            </dd>
+        </dl>
+    </div>
+</div>
+
+{% include 'main/includes/invoice_lines.html' with value=order.value freight=order.freight %}

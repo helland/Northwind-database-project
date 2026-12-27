@@ -11,14 +11,7 @@
 </div>
 <hr>
 
-<ul class="nav nav-pills mb-3">
-    {% for key, title, number in filters %}
-    <li class="nav-item">
-        <a class="nav-link{% if key == status %} active{% endif %}"{% if key == status %} aria-current="page"{% endif %}
-           href="{% querystring status=key|default:None shipper=None %}">{{ title }} ({{ number }})</a>
-    </li>
-    {% endfor %}
-</ul>
+{% include 'main/includes/status_buttons.html' %}
 {% if shipper %}
 <p>
     Only orders shipped by {{ shipper.company_name }}.

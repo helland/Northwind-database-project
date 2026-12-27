@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from . import formats
@@ -18,13 +18,21 @@ LEGEND_HEIGHT_PX = 32
 LINE_HEIGHT_PX = 320
 
 
+def next_day(day: date) -> date:
+    return day + timedelta(days=1)
+
+
+def next_month(month: date) -> date:
+    return date(month.year + month.month // 12, month.month % 12 + 1, 1)
+
+
 @dataclass(frozen=True)
 class Chart:
     """
     One chart: which key of a row is the name and which the value.
 
-    ``unit`` tells the browser how to write the values: money or days. A line has one row per
-    month, bars have one row per name.
+    ``unit`` tells the browser how to write the values: money, days or units. Bars have one row per
+    name. A line has one row per date, and ``step`` is the way from one date to the next.
     """
 
     title: str
@@ -32,8 +40,12 @@ class Chart:
     value: str = "revenue"
     series: str = "Revenue"
     unit: str = "money"
-    is_line: bool = False
+    step: Callable[[date], date] | None = None
     show_name: Callable[[Any], str] = formats.text
+
+    @property
+    def is_line(self) -> bool:
+        return self.step is not None
 
     def draw(self, rows: list[dict[str, Any]], *, with_year_before: bool = False) -> dict[str, Any]:
         """Everything the browser needs to draw these rows."""
@@ -55,10 +67,10 @@ class Chart:
         }
 
     def _with_gaps(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """The rows with an empty one wherever months are missing, so that the line stops there."""
+        """The rows with an empty one wherever dates are missing, so that the line stops there."""
         shown: list[dict[str, Any]] = []
         for row in rows:
-            if shown and row[self.name] != _next_month(shown[-1][self.name]):
+            if shown and row[self.name] != self.step(shown[-1][self.name]):
                 shown.append({})
             shown.append(row)
         return shown
@@ -74,7 +86,3 @@ class Chart:
         if with_year_before:
             return bars * BAR_PAIR_HEIGHT_PX + AXIS_HEIGHT_PX + LEGEND_HEIGHT_PX
         return bars * BAR_HEIGHT_PX + AXIS_HEIGHT_PX
-
-
-def _next_month(month: date) -> date:
-    return date(month.year + month.month // 12, month.month % 12 + 1, 1)

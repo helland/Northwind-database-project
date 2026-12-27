@@ -1,0 +1,29 @@
+{# The orders that a customer had cancelled. Only the office sees who did it. Needs: cancelled_orders #}
+{% load northwind %}
+{% if cancelled_orders %}
+<h2 class="h4 mt-4">Cancelled orders</h2>
+<div class="table-responsive">
+    <table class="table table-striped compact-on-phone">
+        <thead class="table-dark">
+            <tr>
+                <th>Order</th>
+                <th>Ordered</th>
+                <th>Cancelled</th>
+                {% if perms.main.view_order %}<th>By</th>{% endif %}
+                <th class="text-end">Value</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in cancelled_orders %}
+            <tr>
+                <td>{{ order.order_id }}</td>
+                <td class="text-nowrap">{{ order.order_date|day }}</td>
+                <td class="text-nowrap">{{ order.cancelled_at|day }}</td>
+                {% if perms.main.view_order %}<td>{{ order.cancelled_by.username|default:"-" }}</td>{% endif %}
+                <td class="text-end">{{ order.value|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}

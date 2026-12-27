@@ -4,17 +4,16 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
-from io import StringIO
 from typing import Any
-from unittest import mock
 
 from django.contrib.auth.models import User
-from django.core.management import call_command
 from django.http import HttpResponse
 from django.test import TestCase
 from django.utils import timezone
 
-from ..models import Order, OrderDetail, PlacedOrder, Product
+from stock.models import StockMovement
+
+from ..models import CancelledOrder, Order, OrderDetail, Origin, PlacedOrder, Product
 from ..services import orders
 from ..services.orders import NewLine
 from .factories import (
@@ -27,11 +26,13 @@ from .factories import (
     create_shipper,
     create_user,
 )
-from .page_reader import read_links, read_table
+from .page_reader import read_links, read_messages, read_table, read_text
 
 
-def _messages(response: HttpResponse) -> list[str]:
-    return [str(message) for message in response.context["messages"]]
+def _ledger() -> list[tuple[str, str, int, int]]:
+    """Every change in the stock: product, reason, units and order number."""
+    movements = StockMovement.objects.order_by("pk")
+    return list(movements.values_list("product__product_name", "reason", "quantity", "order_id"))
 
 
 class OrderListTest(TestCase):
@@ -63,8 +64,19 @@ class OrderListTest(TestCase):
         self.assertContains(self.client.get("/orders/"), "Open (1)")
         self.assertContains(self.client.get("/orders/"), "Shipped late (1)")
         self.assertEqual(self._shown_orders(status="open"), ["4"])
+        create_order(shipped_date=None, required_date=timezone.localdate())
+        self.assertContains(self.client.get("/orders/"), "Open (2)")
+        self.assertContains(self.client.get("/orders/"), "Overdue (1)")
+        self.assertEqual(self._shown_orders(status="overdue"), ["4"])
         self.assertEqual(self._shown_orders(status="shipped_late"), ["2"])
-        self.assertEqual(self._shown_orders(status="something else"), ["4", "3", "2", "1"])
+        self.assertEqual(self._shown_orders(status="something else"), ["4", "3", "2", "1", "5"])
+
+    def test_the_button_of_the_chosen_status_stands_out(self):
+        chosen = {"": "All", "open": "Open", "shipped_late": "Shipped late", "something else": "All"}
+        for status, title in chosen.items():
+            with self.subTest(status=status):
+                buttons = self.client.get("/orders/", {"status": status}).context["status_buttons"]
+                self.assertEqual([button.title for button in buttons if button.is_chosen], [title])
 
     def test_the_orders_of_one_shipper(self):
         self.assertEqual(self._shown_orders(shipper="1"), ["4", "3", "1"])
@@ -151,7 +163,7 @@ class NewOrderTest(TestCase):
         response = self._place((self.chai, 5), (self.syrup, 3, "0.15"))
 
         self.assertRedirects(response, "/orders/11078/")
-        self.assertEqual(_messages(response), ["Order 11078 is placed."])
+        self.assertEqual(read_messages(response), ["Order 11078 is placed."])
         order = Order.objects.get(pk=11078)
         self.assertEqual(order.order_date, timezone.localdate())
         self.assertEqual(order.required_date, timezone.localdate() + timedelta(days=14))
@@ -168,6 +180,7 @@ class NewOrderTest(TestCase):
             ("Test Company", "Obere Str. 57", "Berlin", "BE", "12209", "Germany"),
         )
         self.assertEqual(order.placement.placed_by, self.seller)
+        self.assertEqual(order.placement.origin, Origin.STAFF)
         self.assertEqual(
             read_table(response),
             [
@@ -183,12 +196,16 @@ class NewOrderTest(TestCase):
     def test_the_products_leave_the_stock(self):
         self._place((self.chai, 39), (self.syrup, 3))
         self.assertEqual(self._stock(), {"Chai": 0, "Syrup": 10})
+        self.assertEqual(
+            _ledger(), [("Chai", "sold", -39, 11078), ("Syrup", "sold", -3, 11078)]
+        )
 
     def test_an_order_for_more_than_there_is_changes_nothing(self):
         response = self._place((self.chai, 5), (self.syrup, 14))
         self.assertContains(response, "Only 13 in stock.")
         self.assertEqual(self._stock(), {"Chai": 39, "Syrup": 13})
         self.assertEqual(Order.objects.count(), 1)
+        self.assertEqual(_ledger(), [])
 
     def test_empty_rows_do_not_count(self):
         self._place((None, ""), (self.chai, 5), (None, ""))
@@ -226,6 +243,11 @@ class NewOrderTest(TestCase):
         self.assertContains(response, "Chai, $18.00, 39 in stock")
         self.assertNotContains(response, "Gone")
 
+    def test_the_number_of_a_cancelled_order_is_not_used_again(self):
+        self._place((self.chai, 1))
+        orders.cancel_order(11078, cancelled_by=self.seller)
+        self.assertRedirects(self._place((self.chai, 1)), "/orders/11079/")
+
     def test_the_very_first_order_is_number_1(self):
         Order.objects.all().delete()
         self.assertRedirects(self._place((self.chai, 1)), "/orders/1/")
@@ -246,6 +268,7 @@ class PlacedOrderTestCase(TestCase):
     def place_order(seller: User, product: Product) -> Order:
         example = Order.objects.first()
         return orders.place_order(
+            origin=Origin.STAFF,
             placed_by=seller,
             customer=example.customer,
             employee=example.employee,
@@ -261,13 +284,18 @@ class PlacedOrderTestCase(TestCase):
 
 
 class ShipAndCancelTest(PlacedOrderTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.manager = create_user("manager", roles=("Sales", "Warehouse"))
+
     def setUp(self):
-        self.client.force_login(create_user("manager", roles=("Sales", "Warehouse")))
+        self.client.force_login(self.manager)
 
     def test_shipping_an_order_sets_todays_date(self):
         response = self.client.post(f"/orders/{self.placed_order.pk}/ship/", follow=True)
         self.assertRedirects(response, f"/orders/{self.placed_order.pk}/")
-        self.assertEqual(_messages(response), [f"Order {self.placed_order.pk} is shipped."])
+        self.assertEqual(read_messages(response), [f"Order {self.placed_order.pk} is shipped."])
         self.placed_order.refresh_from_db()
         self.assertEqual(self.placed_order.shipped_date, timezone.localdate())
         self.assert_stock(34)
@@ -277,18 +305,46 @@ class ShipAndCancelTest(PlacedOrderTestCase):
         response = self.client.post(f"/orders/{self.placed_order.pk}/cancel/", follow=True)
         self.assertRedirects(response, "/orders/")
         self.assertEqual(
-            _messages(response),
+            read_messages(response),
             [f"Order {self.placed_order.pk} is cancelled and its products are back in stock."],
         )
         self.assertEqual(list(Order.objects.all()), [self.old_order])
         self.assertEqual(OrderDetail.objects.count(), 1)
         self.assertEqual(PlacedOrder.objects.count(), 0)
         self.assert_stock(39)
+        self.assertEqual(
+            _ledger(),
+            [
+                ("Chai", "sold", -5, self.placed_order.pk),
+                ("Chai", "cancelled", 5, self.placed_order.pk),
+            ],
+        )
+
+    def test_a_cancelled_order_leaves_a_record(self):
+        orders.cancel_order(self.placed_order.pk, cancelled_by=self.manager)
+        record = CancelledOrder.objects.get()
+        self.assertEqual(
+            (record.order_id, record.customer, record.order_date, record.value, record.cancelled_by),
+            (
+                self.placed_order.pk, self.placed_order.customer, timezone.localdate(),
+                Decimal("99.95"), self.manager,
+            ),
+        )
 
     def test_cancelling_counts_an_unknown_stock_as_empty(self):
         Product.objects.filter(pk=self.chai.pk).update(units_in_stock=None)
         self.client.post(f"/orders/{self.placed_order.pk}/cancel/")
         self.assert_stock(5)
+
+    def test_an_order_stays_when_its_products_no_longer_fit_in_the_stock(self):
+        Product.objects.filter(pk=self.chai.pk).update(units_in_stock=32_763)
+        response = self.client.post(f"/orders/{self.placed_order.pk}/cancel/", follow=True)
+        self.assertEqual(
+            read_messages(response), [f"Order {self.placed_order.pk} can't be cancelled."]
+        )
+        self.assertEqual(PlacedOrder.objects.get().order, self.placed_order)
+        self.assertEqual(CancelledOrder.objects.count(), 0)
+        self.assert_stock(32_763)
 
     def test_a_shipped_order_can_not_be_shipped_or_cancelled(self):
         Order.objects.filter(pk=self.placed_order.pk).update(shipped_date=date(2026, 1, 1))
@@ -296,7 +352,7 @@ class ShipAndCancelTest(PlacedOrderTestCase):
             with self.subTest(action=action):
                 response = self.client.post(f"/orders/{self.placed_order.pk}/{action}/", follow=True)
                 self.assertEqual(
-                    _messages(response), [f"Order {self.placed_order.pk} can't be {done}."]
+                    read_messages(response), [f"Order {self.placed_order.pk} can't be {done}."]
                 )
         self.placed_order.refresh_from_db()
         self.assertEqual(self.placed_order.shipped_date, date(2026, 1, 1))
@@ -306,7 +362,7 @@ class ShipAndCancelTest(PlacedOrderTestCase):
         for action, done in (("ship", "shipped"), ("cancel", "cancelled")):
             with self.subTest(action=action):
                 response = self.client.post(f"/orders/{self.old_order.pk}/{action}/", follow=True)
-                self.assertEqual(_messages(response), [f"Order {self.old_order.pk} can't be {done}."])
+                self.assertEqual(read_messages(response), [f"Order {self.old_order.pk} can't be {done}."])
         self.old_order.refresh_from_db()
         self.assertIsNone(self.old_order.shipped_date)
 
@@ -315,6 +371,23 @@ class ShipAndCancelTest(PlacedOrderTestCase):
             with self.subTest(action=action):
                 response = self.client.get(f"/orders/{self.placed_order.pk}/{action}/")
                 self.assertEqual(response.status_code, 405)
+
+
+class PlacedByTest(PlacedOrderTestCase):
+    def test_the_page_tells_where_an_order_came_from(self):
+        self.client.force_login(self.seller)
+        sources = {
+            Origin.STAFF: "Placed on this site by seller,",
+            Origin.PORTAL: "Placed in the customer portal by seller,",
+            Origin.SIMULATOR: "Placed by the simulator.",
+        }
+        for origin, source in sources.items():
+            with self.subTest(origin=origin):
+                PlacedOrder.objects.update(origin=origin)
+                page = self.client.get(f"/orders/{self.placed_order.pk}/")
+                self.assertIn(source, read_text(page))
+        page = self.client.get(f"/orders/{self.old_order.pk}/")
+        self.assertNotIn("Placed", read_text(page))
 
 
 class RolesTest(PlacedOrderTestCase):
@@ -349,7 +422,7 @@ class RolesTest(PlacedOrderTestCase):
                 self.assertRedirects(self.client.post(address), f"/login/?next={address}")
 
     def test_the_page_only_shows_the_buttons_someone_can_use(self):
-        roles = [((), set()), (("Sales",), {"cancel"}), (("Warehouse",), {"ship"})]
+        roles = [(("Office",), set()), (("Sales",), {"cancel"}), (("Warehouse",), {"ship"})]
         for number, (role, buttons) in enumerate(roles):
             with self.subTest(role=role):
                 self.client.force_login(create_user(f"user{number}", roles=role))
@@ -365,27 +438,3 @@ class RolesTest(PlacedOrderTestCase):
         self.assertEqual(self._buttons(self.placed_order), set())
 
 
-class RemovePlacedOrdersTest(PlacedOrderTestCase):
-    def _run(self, *arguments: str, answer: str = "") -> str:
-        output = StringIO()
-        with mock.patch("builtins.input", return_value=answer):
-            call_command("remove_placed_orders", *arguments, stdout=output)
-        return output.getvalue().strip()
-
-    def test_only_orders_placed_on_the_site_are_removed_shipped_or_not(self):
-        orders.ship_order(self.placed_order.pk)
-        self.place_order(self.seller, self.chai)
-        self.assert_stock(29)
-
-        self.assertEqual(self._run("--no-input"), "Removed 2 placed orders.")
-
-        self.assertEqual(list(Order.objects.all()), [self.old_order])
-        self.assertEqual(OrderDetail.objects.count(), 1)
-        self.assert_stock(39)
-        self.assertEqual(self._run("--no-input"), "There are no placed orders.")
-
-    def test_it_asks_first(self):
-        self.assertEqual(self._run(answer="no"), "Nothing was removed.")
-        self.assertEqual(Order.objects.count(), 2)
-        self.assertEqual(self._run(answer="yes"), "Removed 1 placed orders.")
-        self.assertEqual(Order.objects.count(), 1)

@@ -12,6 +12,11 @@ def get_all_products() -> QuerySet[Product]:
     return Product.objects.select_related("supplier", "category").order_by("product_name")
 
 
+def get_products_for_sale() -> QuerySet[Product]:
+    """Products that can be ordered, in stock or not."""
+    return get_all_products().filter(discontinued=0).exclude(unit_price=None)
+
+
 def get_all_suppliers() -> QuerySet[Supplier]:
     return Supplier.objects.order_by("company_name")
 

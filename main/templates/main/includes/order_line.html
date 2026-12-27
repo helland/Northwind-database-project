@@ -1,9 +1,9 @@
-{# One product on a new order. Needs: line #}
+{# One product on a new order. Only the office fills in a discount. Needs: line #}
 {% load crispy_forms_tags %}
 <div class="row gx-2 order-line">
     <div class="col-12 col-md-6">{{ line.product|as_crispy_field }}</div>
     <div class="col-5 col-md-2">{{ line.quantity|as_crispy_field }}</div>
-    <div class="col-5 col-md-2">{{ line.discount|as_crispy_field }}</div>
+    {% if line.discount %}<div class="col-5 col-md-2">{{ line.discount|as_crispy_field }}</div>{% endif %}
     <div class="col-2 col-md-1">
         <button type="button" class="btn btn-outline-danger clear-order-line" aria-label="Remove this product">
             <i class="bi bi-trash"></i>

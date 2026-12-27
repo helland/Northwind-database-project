@@ -49,12 +49,7 @@
                     <td class="d-none d-sm-table-cell">{% if entry.product.category %}<a href="{{ entry.product.category.get_absolute_url }}">{{ entry.product.category.category_name }}</a>{% else %}-{% endif %}</td>
                     <td class="d-none d-sm-table-cell text-end">{{ entry.product.units_in_stock|default_if_none:"-" }}</td>
                     <td class="text-end">{{ entry.product.unit_price|money }}</td>
-                    <td class="quantity">
-                        <input type="number" name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}"
-                               min="1" max="{{ field.field.max_value }}" required aria-label="{{ field.label }}"
-                               class="form-control form-control-sm text-end{% if field.errors %} is-invalid{% endif %}">
-                        {% for error in field.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
-                    </td>
+                    <td class="quantity">{% include 'main/includes/quantity_field.html' %}</td>
                     <td class="text-end">{{ entry.line_total|money }}</td>
                     <td class="text-end d-print-none">
                         <button type="submit" name="remove" value="{{ entry.product_id }}" formnovalidate

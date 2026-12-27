@@ -2,8 +2,8 @@
 Models for the Northwind database.
 
 All Northwind tables use ``managed = False`` since they map to a pre-existing
-PostgreSQL database.  Only ``ProductList``, ``ProductListEntry`` and
-``PlacedOrder`` are managed by Django (user-created data).
+PostgreSQL database.  Only ``ProductList``, ``ProductListEntry``,
+``PlacedOrder`` and ``CancelledOrder`` are managed by Django (user-created data).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -20,15 +21,6 @@ from .fields import PriceField, to_cents
 WEB_ADDRESS_STARTS = ("http://", "https://")
 
 
-class StockStatus(models.TextChoices):
-    """What the stock of a product says about buying more of it."""
-
-    IN_STOCK = "in-stock", "In stock"
-    ON_ORDER = "on-order", "On order"
-    REORDER = "reorder", "Reorder"
-    DISCONTINUED = "discontinued", "Discontinued"
-
-
 class OrderStatus(models.TextChoices):
     """How far an order has come."""
 
@@ -36,6 +28,15 @@ class OrderStatus(models.TextChoices):
     OVERDUE = "overdue", "Overdue"
     SHIPPED = "shipped", "Shipped"
     SHIPPED_LATE = "shipped-late", "Shipped late"
+
+
+class Origin(models.TextChoices):
+    """Where an order or a purchase comes from."""
+
+    NORTHWIND = "northwind", "Northwind"
+    STAFF = "staff", "Staff"
+    PORTAL = "portal", "Customer portal"
+    SIMULATOR = "simulator", "Simulator"
 
 
 # ---------------------------------------------------------------------------
@@ -128,9 +129,13 @@ class Product(models.Model):
     )
     quantity_per_unit = models.CharField(max_length=20, null=True, blank=True)
     unit_price = PriceField(null=True, blank=True)
-    units_in_stock = models.SmallIntegerField(null=True, blank=True)
+    units_in_stock = models.SmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(0)]
+    )
     units_on_order = models.SmallIntegerField(null=True, blank=True)
-    reorder_level = models.SmallIntegerField(null=True, blank=True)
+    reorder_level = models.SmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(0)]
+    )
     discontinued = models.IntegerField(default=0)
 
     class Meta:
@@ -143,19 +148,6 @@ class Product(models.Model):
 
     def get_absolute_url(self) -> str:
         return reverse("product", args=[self.pk])
-
-    @property
-    def stock_status(self) -> StockStatus:
-        """Units that are already on their way count as covering the reorder level."""
-        in_stock = self.units_in_stock or 0
-        reorder_level = self.reorder_level or 0
-        if self.discontinued:
-            return StockStatus.DISCONTINUED
-        if in_stock + (self.units_on_order or 0) <= reorder_level:
-            return StockStatus.REORDER
-        if in_stock <= reorder_level:
-            return StockStatus.ON_ORDER
-        return StockStatus.IN_STOCK
 
     @property
     def stock_value(self) -> Decimal:
@@ -535,7 +527,7 @@ class ProductListEntry(models.Model):
 
 
 class PlacedOrder(models.Model):
-    """Marks an order that someone placed on this site, unlike the sample orders of Northwind."""
+    """Marks an order that was placed on this site, unlike the sample orders of Northwind."""
 
     order = models.OneToOneField(
         Order,
@@ -550,6 +542,7 @@ class PlacedOrder(models.Model):
         related_name="placed_orders",
     )
     placed_at = models.DateTimeField(auto_now_add=True)
+    origin = models.CharField(max_length=10, choices=Origin, db_default=Origin.STAFF)
 
     class Meta:
         db_table = "placed_orders"
@@ -557,3 +550,31 @@ class PlacedOrder(models.Model):
 
     def __str__(self) -> str:
         return str(self.order)
+
+
+class CancelledOrder(models.Model):
+    """What is left of an order that was cancelled. The order itself is removed."""
+
+    order_id = models.SmallIntegerField(primary_key=True)
+    customer = models.ForeignKey(
+        Customer,
+        on_delete=models.CASCADE,
+        null=True,
+        related_name="cancelled_orders",
+    )
+    order_date = models.DateField(null=True)
+    value = models.DecimalField(max_digits=14, decimal_places=2)
+    cancelled_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="cancelled_orders",
+    )
+    cancelled_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "cancelled_orders"
+        ordering = ["-cancelled_at"]
+
+    def __str__(self) -> str:
+        return f"Order #{self.order_id}"

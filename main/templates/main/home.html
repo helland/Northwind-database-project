@@ -9,7 +9,11 @@
 
     {% if user.is_authenticated %}
     <p class="lead text-break">Welcome back, <strong>{{ user.username }}</strong>.</p>
-    <div class="row g-3 mt-3">
+    {% endif %}
+
+    {% if perms.main.view_order %}
+    {% include 'main/includes/key_figures.html' %}
+    <div class="row g-3">
         <div class="col-md-4">
             <div class="card h-100">
                 <div class="card-body">
@@ -38,12 +42,24 @@
             </div>
         </div>
     </div>
+    {% elif user.is_authenticated %}
+    <p>
+        You can look around in the <a href="{% url 'products' %}">products</a> and put them in
+        <a href="{% url 'product-lists' %}">your own lists</a>.
+    </p>
+    <p>
+        Customers and statistics are for people who work at Northwind. An administrator can give
+        your account a role that shows them.
+    </p>
     {% else %}
     <p class="lead">This is the Northwind database learning project.</p>
     <p>
         Products, suppliers, categories and shippers are open to everyone.
-        <a href="{% url 'login' %}">Sign in</a> or <a href="{% url 'sign-up' %}">create an account</a>
-        to see orders, customers, employees and statistics, and to make your own product lists.
+        <a href="{% url 'sign-up' %}">Create an account</a> to make your own product lists.
+    </p>
+    <p>
+        Do you work at Northwind? <a href="{% url 'login' %}">Sign in</a> to see orders, customers,
+        employees and statistics.
     </p>
     {% endif %}
 </div>

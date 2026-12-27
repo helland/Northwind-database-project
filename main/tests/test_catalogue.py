@@ -4,8 +4,14 @@ from __future__ import annotations
 
 from django.test import TestCase
 
-from .factories import create_product, create_sales, create_shipper, create_supplier, create_user
-from .page_reader import read_links, read_table
+from .factories import (
+    create_product,
+    create_sales,
+    create_shipper,
+    create_supplier,
+    create_user,
+)
+from .page_reader import read_links, read_table, read_text
 
 
 class PublicPagesTest(TestCase):
@@ -74,13 +80,28 @@ class PublicPagesTest(TestCase):
         self.assertEqual([row[1] for row in rows], ["Name", "Aniseed Syrup", "Chai"])
         self.assertNotIn("Supplier", rows[0])
 
-    def test_sales_are_only_for_members(self):
-        for address in ("/products/1/", "/suppliers/1/"):
-            with self.subTest(address=address):
-                self.client.logout()
-                self.assertNotContains(self.client.get(address), "Revenue")
-                self.client.force_login(create_user(address))
-                self.assertContains(self.client.get(address), "Revenue")
+    def test_sales_and_purchases_are_only_for_the_office(self):
+        viewers = {
+            "visitor": (None, False),
+            "customer": (create_user("customer", roles=()), False),
+            "office": (create_user("office"), True),
+        }
+        for address, section in (("/products/1/", "Stock history"), ("/suppliers/1/", "Purchases")):
+            for name, (user, may_see) in viewers.items():
+                with self.subTest(address=address, viewer=name):
+                    self.client.logout()
+                    if user:
+                        self.client.force_login(user)
+                    page = read_text(self.client.get(address))
+                    self.assertEqual("Revenue" in page, may_see)
+                    self.assertEqual(section in page, may_see)
+
+    def test_a_visitor_sees_whether_a_product_can_be_bought(self):
+        for product_id, label in ((1, "Chai In stock"), (4, "Tofu Discontinued")):
+            with self.subTest(label=label):
+                self.assertIn(label, read_text(self.client.get(f"/products/{product_id}/")))
+        gone = create_product(product_name="Espresso", units_in_stock=0)
+        self.assertIn("Espresso Sold out", read_text(self.client.get(f"/products/{gone.pk}/")))
 
     def test_a_visitor_comes_back_to_the_product_after_signing_in(self):
         self.assertIn("/login/?next=/products/1/", read_links(self.client.get("/products/1/")))
@@ -100,7 +121,7 @@ class ProductPageTest(TestCase):
     def setUp(self):
         self.client.force_login(self.user)
 
-    def test_a_member_sees_what_was_sold_and_to_whom(self):
+    def test_the_office_sees_what_was_sold_and_to_whom(self):
         response = self.client.get("/products/3/")
         self.assertEqual(
             [(figure.label, figure.value) for figure in response.context["figures"]],

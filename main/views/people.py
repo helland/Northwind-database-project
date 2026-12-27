@@ -1,47 +1,48 @@
-"""Customers, employees and the organisation. Only for members."""
+"""Customers, employees and the organisation. Only for the office."""
 
-from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
 from ..figures import sales_figures
+from ..roles import SEE_OFFICE, only_for
 from ..services import people, sales
 from ..services.orders import get_all_orders
 
 
-@login_required
+@only_for(SEE_OFFICE)
 def customers_view(request: HttpRequest) -> HttpResponse:
     return render(request, "main/customers_view.html", {
         "customers": people.get_all_customers(),
     })
 
 
-@login_required
+@only_for(SEE_OFFICE)
 def customer_view(request: HttpRequest, customer_id: str) -> HttpResponse:
-    """One customer with every order they placed."""
+    """One customer with every order."""
     customer = get_object_or_404(people.get_all_customers(), pk=customer_id)
     return render(request, "main/customer_view.html", {
         "customer": customer,
         "figures": sales_figures(sales.totals_for(order__customer=customer)),
         "orders": get_all_orders().filter(customer=customer),
+        "cancelled_orders": customer.cancelled_orders.select_related("cancelled_by"),
     })
 
 
-@login_required
+@only_for(SEE_OFFICE)
 def demographics_view(request: HttpRequest) -> HttpResponse:
     return render(request, "main/customer_demographics_view.html", {
         "demographics": people.get_all_demographics(),
     })
 
 
-@login_required
+@only_for(SEE_OFFICE)
 def employees_view(request: HttpRequest) -> HttpResponse:
     return render(request, "main/employees_view.html", {
         "employees": people.get_all_employees(),
     })
 
 
-@login_required
+@only_for(SEE_OFFICE)
 def employee_view(request: HttpRequest, employee_id: int) -> HttpResponse:
     """One employee with their team, territories and orders."""
     employee = get_object_or_404(people.get_all_employees(), pk=employee_id)
@@ -54,7 +55,7 @@ def employee_view(request: HttpRequest, employee_id: int) -> HttpResponse:
     })
 
 
-@login_required
+@only_for(SEE_OFFICE)
 def organisation_view(request: HttpRequest) -> HttpResponse:
     """Who reports to whom, and who covers which territory."""
     return render(request, "main/organisation.html", {

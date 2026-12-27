@@ -46,11 +46,14 @@ class SearchTest(TestCase):
         self.assertEqual(self._search("guylene france"), {"Suppliers": ["Aux joyeux ecclésiastiques"]})
         self.assertEqual(self._search("guylene germany"), {})
 
-    def test_customers_employees_and_orders_are_only_for_members(self):
-        for text in ("Bertrand", "Nancy", "10248"):
-            with self.subTest(text=text):
-                self.assertEqual(self._search(text), {})
-        self.assertEqual(self._search("Paris"), {"Suppliers": ["Aux joyeux ecclésiastiques"]})
+    def test_customers_employees_and_orders_are_only_for_the_office(self):
+        for user in (None, create_user("customer", roles=())):
+            if user:
+                self.client.force_login(user)
+            for text in ("Bertrand", "Nancy", "10248"):
+                with self.subTest(user=user, text=text):
+                    self.assertEqual(self._search(text), {})
+            self.assertEqual(self._search("Paris"), {"Suppliers": ["Aux joyeux ecclésiastiques"]})
 
         self.client.force_login(self.user)
         self.assertEqual(self._search("Bertrand"), {"Customers": ["Paris spécialités"]})
@@ -85,4 +88,6 @@ class SearchTest(TestCase):
         self.assertNotContains(self.client.get("/search/"), "Nothing matches")
         response = self.client.get("/search/", {"q": "<b>zzz</b>"})
         self.assertContains(response, 'Nothing matches "&lt;b&gt;zzz&lt;/b&gt;"')
-        self.assertContains(response, "to search customers, employees and orders too.")
+        self.assertIn(
+            "Staff can sign in to search customers, employees and orders too.", read_text(response)
+        )

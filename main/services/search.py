@@ -29,7 +29,7 @@ class SearchHits:
     hits: list[Model]
 
 
-def search(text: str, *, include_members_only: bool) -> list[SearchHits]:
+def search(text: str, *, include_office: bool) -> list[SearchHits]:
     """Everything that contains each word of the text, one entry per kind that has hits."""
     # Accents don't matter, so "cote" finds "Côte de Blaye". PostgreSQL needs an extension for
     # that. These tables have a few hundred rows together, so Python compares them instead.
@@ -44,7 +44,7 @@ def search(text: str, *, include_members_only: bool) -> list[SearchHits]:
             _matches(words, get_all_suppliers(), "company_name", "contact_name", "city", "country"),
         ),
     ]
-    if include_members_only:
+    if include_office:
         found += [
             SearchHits(
                 "Customers",

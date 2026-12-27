@@ -9,6 +9,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from ..models import (
+    CancelledOrder,
     CustomerDemographic,
     Employee,
     EmployeeTerritory,
@@ -20,7 +21,6 @@ from ..models import (
     ProductList,
     ProductListEntry,
     Region,
-    StockStatus,
     Supplier,
     Territory,
     UsState,
@@ -64,6 +64,7 @@ class NamesTest(TestCase):
                 "Favourites - Test Product",
             ),
             (PlacedOrder.objects.create(order=order, placed_by=user), "Order #1"),
+            (CancelledOrder.objects.create(order_id=2, value=0), "Order #2"),
         ]
         for row, name in names:
             with self.subTest(model=type(row).__name__):
@@ -90,27 +91,6 @@ class SupplierTest(SimpleTestCase):
 
 
 class ProductTest(SimpleTestCase):
-    def test_the_stock_status_counts_what_is_already_on_its_way(self):
-        cases = [
-            # in stock, on order, reorder level, discontinued
-            ((11, 0, 10, 0), StockStatus.IN_STOCK),
-            ((10, 0, 10, 0), StockStatus.REORDER),
-            ((10, 1, 10, 0), StockStatus.ON_ORDER),
-            ((2, 8, 10, 0), StockStatus.REORDER),
-            ((0, 0, 0, 0), StockStatus.REORDER),
-            ((0, 0, 0, 1), StockStatus.DISCONTINUED),
-            ((None, None, None, 0), StockStatus.REORDER),
-        ]
-        for (in_stock, on_order, reorder_level, discontinued), status in cases:
-            product = Product(
-                units_in_stock=in_stock,
-                units_on_order=on_order,
-                reorder_level=reorder_level,
-                discontinued=discontinued,
-            )
-            with self.subTest(in_stock=in_stock, on_order=on_order, reorder_level=reorder_level):
-                self.assertEqual(product.stock_status, status)
-
     def test_the_stock_value_is_zero_when_the_price_or_stock_is_unknown(self):
         self.assertEqual(Product(unit_price=Decimal("2.50"), units_in_stock=4).stock_value, 10)
         self.assertEqual(Product(unit_price=None, units_in_stock=4).stock_value, 0)

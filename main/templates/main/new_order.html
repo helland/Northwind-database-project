@@ -20,20 +20,7 @@
     </div>
 
     <h2 class="h4">Products</h2>
-    {{ line_forms.management_form }}
-    {% for error in line_forms.non_form_errors %}
-    <div class="alert alert-danger">{{ error }}</div>
-    {% endfor %}
-    <div id="order-lines">
-        {% for line in line_forms %}{% include 'main/includes/order_line.html' %}{% endfor %}
-    </div>
-    <template id="empty-order-line">
-        {% with line=line_forms.empty_form %}{% include 'main/includes/order_line.html' %}{% endwith %}
-    </template>
-
-    <button type="button" id="add-order-line" class="btn btn-outline-primary">
-        <i class="bi bi-plus-circle"></i> Add a product
-    </button>
+    {% include 'main/includes/order_lines.html' %}
     <hr>
     <button type="submit" class="btn btn-primary">Place order</button>
     <a class="btn btn-outline-secondary" href="{% url 'orders' %}">Back to orders</a>

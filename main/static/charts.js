@@ -12,7 +12,7 @@ const BAR_SHARE_OF_PAIR = 0.9;
 const LINE_WIDTH_PX = 2;
 const MARKER_RADIUS_PX = 4;
 const MOST_TICKS = 6;
-const GAP_BETWEEN_MONTHS_PX = 16;
+const GAP_BETWEEN_DATES_PX = 16;
 const LEGEND_BOX_PX = 12;
 
 // Long names leave no room for the bars on a phone
@@ -34,9 +34,13 @@ const FORMATS = {
         value: new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }),
         axis: new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }),
     },
+    units: {
+        value: new Intl.NumberFormat("en-US"),
+        axis: new Intl.NumberFormat("en-US"),
+    },
 };
 
-/* A vertical line through the month the pointer is at. */
+/* A vertical line through the date the pointer is at. */
 const crosshair = {
     id: "crosshair",
     beforeDatasetsDraw(chart) {
@@ -93,7 +97,7 @@ function draw(canvas, figures) {
         ticks: {
             color: TEXT_COLOUR,
             autoSkip: figures.isLine,
-            autoSkipPadding: GAP_BETWEEN_MONTHS_PX,
+            autoSkipPadding: GAP_BETWEEN_DATES_PX,
             maxRotation: 0,
             callback(value) {
                 return shorten(this.getLabelForValue(value), this.chart);

@@ -20,8 +20,22 @@
     </div>
 </div>
 
-{% if user.is_authenticated %}{% include 'main/includes/key_figures.html' %}{% endif %}
+{% if perms.main.view_order %}{% include 'main/includes/key_figures.html' %}{% endif %}
 
 <h2 class="h4">Products</h2>
 {% include 'main/includes/products_table.html' with without_supplier=True %}
+
+{% if perms.main.view_order %}
+<h2 class="h4 mt-4">Purchases</h2>
+{% if purchases %}
+{% include 'stock/includes/purchases_table.html' with without_supplier=True %}
+{% else %}
+<div class="alert alert-info">Northwind hasn't bought anything here yet.</div>
+{% endif %}
+{% if perms.stock.add_purchase %}
+<a class="btn btn-primary" href="{% url 'new-purchase' supplier.supplier_id %}">
+    <i class="bi bi-plus-circle"></i> Order from this supplier
+</a>
+{% endif %}
+{% endif %}
 {% endblock %}

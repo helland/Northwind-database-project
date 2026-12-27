@@ -16,7 +16,7 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python manage.py test main account --settings=northwind.test_settings
+      - run: python manage.py test --settings=northwind.test_settings
 
   postgresql:
     name: PostgreSQL with the real tables
@@ -47,4 +47,4 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Every change to a model has its migration
         run: python manage.py makemigrations --check --dry-run
-      - run: python manage.py test main account
+      - run: python manage.py test

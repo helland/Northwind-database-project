@@ -2,36 +2,7 @@
 
 {% block details %}
 <h2 class="h4 mt-4">What to buy</h2>
-{% if purchases %}
-<p class="text-muted">
-    Products with too little in stock and on order together. The quantity brings them to twice their reorder level.
-</p>
-<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
-    {% for supplier, products in purchases.items %}
-    <div class="col">
-        <div class="card h-100">
-            <div class="card-body">
-                <h3 class="h6">
-                    {% if supplier %}<a href="{{ supplier.get_absolute_url }}">{{ supplier.company_name }}</a>{% else %}No supplier{% endif %}
-                </h3>
-                {% if supplier %}
-                <p class="mb-2">{{ supplier.contact_name|default:"No contact" }}, {{ supplier.phone|default:"no phone number" }}</p>
-                {% endif %}
-                <ul class="mb-0">
-                    {% for purchase in products %}
-                    <li>
-                        {{ purchase.quantity }} x <a href="{{ purchase.product.get_absolute_url }}">{{ purchase.product.product_name }}</a>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-        </div>
-    </div>
-    {% endfor %}
-</div>
-{% else %}
-<p>Nothing right now. Every product has enough in stock or on order.</p>
-{% endif %}
+{% include 'stock/includes/what_to_buy.html' with heading_level=3 %}
 {% endblock %}
 
 {% block table_title %}All products{% endblock %}

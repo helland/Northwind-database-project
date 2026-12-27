@@ -28,7 +28,10 @@ from ..models import (
 PASSWORD = "testpass123"
 
 
-def create_user(username: str = "testuser", *, roles: tuple[str, ...] = (), **values: Any) -> User:
+def create_user(
+    username: str = "testuser", *, roles: tuple[str, ...] = ("Office",), **values: Any
+) -> User:
+    """An account that sees the office pages, unless it gets other roles or none."""
     user = User.objects.create_user(username=username, password=PASSWORD, **values)
     user.groups.set(Group.objects.filter(name__in=roles))
     return user

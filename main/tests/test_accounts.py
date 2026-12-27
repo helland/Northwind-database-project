@@ -29,6 +29,7 @@ class SignUpTest(TestCase):
         response = self.client.post("/sign-up/", self.NEW_USER, follow=True)
         self.assertRedirects(response, "/")
         self.assertContains(response, "Welcome back, <strong>newuser</strong>")
+        self.assertContains(response, "An administrator can")
         user = User.objects.get()
         self.assertEqual((user.username, user.email), ("newuser", "new@example.com"))
         self.assertFalse(user.is_staff or user.is_superuser)

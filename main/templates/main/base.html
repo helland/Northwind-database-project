@@ -37,35 +37,20 @@
                             <i class="bi bi-box-seam"></i> Products
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'suppliers' %}">
-                            <i class="bi bi-truck"></i> Suppliers
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'categories' %}">
-                            <i class="bi bi-tags"></i> Categories
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'shippers' %}">
-                            <i class="bi bi-send"></i> Shippers
-                        </a>
-                    </li>
-                    {% if user.is_authenticated %}
+                    {% if perms.main.view_order %}
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'orders' %}">
                             <i class="bi bi-receipt"></i> Orders
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="{% url 'customers' %}">
-                            <i class="bi bi-people"></i> Customers
+                        <a class="nav-link" href="{% url 'purchases' %}">
+                            <i class="bi bi-cart"></i> Purchases
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="{% url 'employees' %}">
-                            <i class="bi bi-person-badge"></i> Employees
+                        <a class="nav-link" href="{% url 'customers' %}">
+                            <i class="bi bi-people"></i> Customers
                         </a>
                     </li>
                     <li class="nav-item dropdown">
@@ -88,11 +73,44 @@
                             <li><a class="dropdown-item" href="{% url 'stats-inventory' %}">Inventory</a></li>
                         </ul>
                     </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button"
+                           data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-three-dots"></i> More
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-dark">
+                            <li><a class="dropdown-item" href="{% url 'suppliers' %}">Suppliers</a></li>
+                            <li><a class="dropdown-item" href="{% url 'categories' %}">Categories</a></li>
+                            <li><a class="dropdown-item" href="{% url 'shippers' %}">Shippers</a></li>
+                            <li><a class="dropdown-item" href="{% url 'employees' %}">Employees</a></li>
+                            <li><a class="dropdown-item" href="{% url 'organisation' %}">Organisation</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'product-lists' %}">My lists</a></li>
+                        </ul>
+                    </li>
+                    {% else %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'suppliers' %}">
+                            <i class="bi bi-truck"></i> Suppliers
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'categories' %}">
+                            <i class="bi bi-tags"></i> Categories
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'shippers' %}">
+                            <i class="bi bi-send"></i> Shippers
+                        </a>
+                    </li>
+                    {% if user.is_authenticated %}
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'product-lists' %}">
                             <i class="bi bi-list-ul"></i> My lists
                         </a>
                     </li>
+                    {% endif %}
                     {% endif %}
                 </ul>
 

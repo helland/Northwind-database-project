@@ -9,6 +9,7 @@ the page shows, but saving it fails. ``OrderAdmin`` shows the order lines as a r
 from __future__ import annotations
 
 from django.contrib import admin
+from django.db.models import Model
 from django.http import HttpRequest
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
@@ -16,6 +17,7 @@ from django.utils.safestring import SafeString
 from . import formats
 from .forms import AdminSignInForm
 from .models import (
+    CancelledOrder,
     Category,
     Customer,
     CustomerDemographic,
@@ -33,6 +35,19 @@ from .models import (
 )
 
 admin.site.login_form = AdminSignInForm
+
+
+class ReadOnly:
+    """For rows that only change on the site, because other rows have to change along."""
+
+    def has_add_permission(self, request: HttpRequest, obj: Model | None = None) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Model | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Model | None = None) -> bool:
+        return False
 
 
 @admin.register(Supplier)
@@ -54,6 +69,12 @@ class ProductAdmin(admin.ModelAdmin):
     list_select_related = ("supplier", "category")
     search_fields = ("product_name",)
     list_filter = ("category", "discontinued")
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: Product | None = None
+    ) -> tuple[str, ...]:
+        """Purchases, orders and stock counts change the units. A new product starts with some."""
+        return ("units_in_stock", "units_on_order") if obj else ("units_on_order",)
 
 
 @admin.register(Customer)
@@ -77,6 +98,10 @@ class OrderAdmin(admin.ModelAdmin):
     list_filter = ("ship_via",)
     readonly_fields = ("order_lines",)
 
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """New orders are placed on the site, because the admin can't add their products."""
+        return False
+
     @admin.display(description="Order lines")
     def order_lines(self, order: Order) -> SafeString:
         lines = order.details.select_related("product")
@@ -85,20 +110,18 @@ class OrderAdmin(admin.ModelAdmin):
 
 
 @admin.register(PlacedOrder)
-class PlacedOrderAdmin(admin.ModelAdmin):
+class PlacedOrderAdmin(ReadOnly, admin.ModelAdmin):
     """Shows who placed what. Orders are cancelled on the site, which puts the stock back."""
 
-    list_display = ("order", "placed_by", "placed_at")
+    list_display = ("order", "origin", "placed_by", "placed_at")
     list_select_related = ("order", "placed_by")
+    list_filter = ("origin",)
 
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        return False
 
-    def has_change_permission(self, request: HttpRequest, obj: PlacedOrder | None = None) -> bool:
-        return False
-
-    def has_delete_permission(self, request: HttpRequest, obj: PlacedOrder | None = None) -> bool:
-        return False
+@admin.register(CancelledOrder)
+class CancelledOrderAdmin(ReadOnly, admin.ModelAdmin):
+    list_display = ("order_id", "customer", "order_date", "value", "cancelled_by", "cancelled_at")
+    list_select_related = ("customer", "cancelled_by")
 
 
 @admin.register(Shipper)

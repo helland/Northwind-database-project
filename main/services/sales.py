@@ -33,7 +33,7 @@ from ..models import Order, OrderDetail
 from .amounts import PRICE, full_line_total, line_total, total
 from .orders import OPEN, SHIPPED_LATE
 
-SECONDS_PER_DAY = 24 * 60 * 60
+ONE_DAY = timedelta(days=1)
 
 # Without orders for longer than this the shop was closed, not quiet
 LONGEST_PAUSE = timedelta(days=366)
@@ -147,6 +147,18 @@ def _split_at_pauses(order_days: Iterable[date]) -> list[Period]:
     return periods
 
 
+def _last_days(days: int, order_days: Iterable[date]) -> list[Period]:
+    """The last so many days without the pauses, the latest first."""
+    last_days = []
+    for period in reversed(_split_at_pauses(order_days)):
+        start = max(period.start, period.end - (days - 1) * ONE_DAY)
+        last_days.append(Period(start, period.end))
+        days -= (period.end - start).days + 1
+        if not days:
+            break
+    return last_days
+
+
 def _year_before(day: date) -> date:
     is_leap_day = (day.month, day.day) == (2, 29)
     return day.replace(year=day.year - 1, day=28 if is_leap_day else day.day)
@@ -232,6 +244,14 @@ def totals(sales_filter: SalesFilter) -> Row:
 def totals_for(**conditions: Any) -> Row:
     """Orders, units and revenue of the order lines that meet the conditions, over all years."""
     return OrderDetail.objects.filter(**conditions).aggregate(**_figures())
+
+
+def units_sold(days: int, *, until: date) -> dict[int, int]:
+    """Units sold of each product, by id, over the last so many days of business."""
+    order_days = Order.objects.filter(order_date__lte=until).dates("order_date", "day")
+    lines = OrderDetail.objects.filter(_ordered_in(_last_days(days, [*order_days, until])))
+    sold = lines.values("product_id").annotate(units=Sum("quantity"))
+    return dict(sold.values_list("product_id", "units"))
 
 
 def by_employee(sales_filter: SalesFilter) -> list[Row]:
@@ -356,6 +376,6 @@ def deliveries(sales_filter: SalesFilter) -> list[Row]:
     )
     for row in rows:
         time = row.pop("average_time")
-        row["average_days"] = None if time is None else time.total_seconds() / SECONDS_PER_DAY
+        row["average_days"] = None if time is None else time / ONE_DAY
         row["late_share"] = Decimal(100 * row["late"]) / row["shipped"] if row["shipped"] else None
     return sorted(rows, key=lambda row: (row["average_days"] is None, row["average_days"] or 0))

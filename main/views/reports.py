@@ -14,20 +14,23 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import PermissionRequiredMixin
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.text import slugify
 from django.views.generic import TemplateView
 
+from stock.models import StockStatus
+from stock.services import inventory
+from stock.services.inventory import StockLevel
+
 from .. import formats
-from ..charts import Chart
+from ..charts import Chart, next_month
 from ..figures import Figure, sales_figures
 from ..forms import ReportFilterForm
-from ..models import Product, StockStatus
-from ..services import inventory, sales
+from ..roles import SEE_OFFICE, only_for
+from ..services import sales
 from ..services.orders import count_orders
 from ..services.sales import DiscountGroup, SalesFilter
 from ..tables import Column, Table
@@ -43,9 +46,10 @@ REVENUE_BEFORE = Column("Year before", "revenue_before", formats.money)
 CHANGE = Column("Change", "change", formats.change)
 
 
-class ReportView(LoginRequiredMixin, TemplateView):
+class ReportView(PermissionRequiredMixin, TemplateView):
     """A statistics page: filters, key figures, a chart and a table that also comes as CSV."""
 
+    permission_required = SEE_OFFICE
     template_name = "main/statistics/report.html"
     do_not_call_in_templates = True
 
@@ -108,7 +112,7 @@ class MonthlySalesView(ReportView):
     intro = "Orders and revenue per month, next to the same month one year earlier."
     url_name = "stats-monthly-sales"
     columns = (Column("Month", "month", formats.month), ORDERS, UNITS, REVENUE)
-    chart = Chart("Revenue per month", "month", is_line=True, show_name=formats.month)
+    chart = Chart("Revenue per month", "month", step=next_month, show_name=formats.month)
     get_rows = staticmethod(sales.by_month)
 
     def get_comparison(self, sales_filter: SalesFilter) -> sales.Comparison | None:
@@ -278,6 +282,8 @@ class InventoryView(ReportView):
         Column("Status", "status", formats.status),
         Column("In stock", "in_stock", formats.count),
         Column("On order", "on_order", formats.count),
+        Column("Days left", "days_left", formats.count),
+        Column(f"Sold in {inventory.SALES_DAYS} days", "sold", formats.count),
         Column("Reorder level", "reorder_level", formats.count),
         Column("Price", "price", formats.money),
         Column("Stock value", "stock_value", formats.money),
@@ -287,26 +293,28 @@ class InventoryView(ReportView):
     columns_before = ()
     chart = Chart("Stock value per category", "category", "stock_value", "Stock value")
 
-    products: list[Product]
+    levels: list[StockLevel]
 
     def get_rows(self, sales_filter: SalesFilter) -> list[Row]:
-        self.products = inventory.get_stock(sales_filter.category_id)
+        self.levels = inventory.get_levels(category_id=sales_filter.category_id)
         return [
             {
-                "product_id": product.pk,
-                "product": product.product_name,
-                "category_id": product.category_id,
-                "category": product.category.category_name if product.category else "",
-                "supplier_id": product.supplier_id,
-                "supplier": product.supplier.company_name if product.supplier else "",
-                "price": product.unit_price,
-                "in_stock": product.units_in_stock or 0,
-                "on_order": product.units_on_order or 0,
-                "reorder_level": product.reorder_level or 0,
-                "stock_value": product.stock_value,
-                "status": product.stock_status,
+                "product_id": level.product.pk,
+                "product": level.product.product_name,
+                "category_id": level.product.category_id,
+                "category": level.product.category.category_name if level.product.category else "",
+                "supplier_id": level.product.supplier_id,
+                "supplier": level.product.supplier.company_name if level.product.supplier else "",
+                "price": level.product.unit_price,
+                "in_stock": level.in_stock,
+                "on_order": level.on_order,
+                "days_left": level.days_left,
+                "sold": level.sold,
+                "reorder_level": level.reorder_level,
+                "stock_value": level.product.stock_value,
+                "status": level.status,
             }
-            for product in self.products
+            for level in self.levels
         ]
 
     def get_chart(self, rows: list[Row], *, with_year_before: bool) -> dict[str, Any]:
@@ -330,7 +338,7 @@ class InventoryView(ReportView):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         if self.form.is_valid():
-            kwargs["purchases"] = inventory.suggest_purchases(self.products)
+            kwargs["purchases"] = inventory.suggest_purchases(self.levels)
         return super().get_context_data(**kwargs)
 
 
@@ -352,7 +360,7 @@ def _share(part: Decimal | int, whole: Decimal | int) -> str:
     return formats.percent(100 * part / whole if whole else None)
 
 
-@login_required
+@only_for(SEE_OFFICE)
 def statistics_dashboard(request: HttpRequest) -> HttpResponse:
     """Key figures, two charts and a card for every statistics page."""
     everything = SalesFilter()

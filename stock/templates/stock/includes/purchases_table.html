@@ -1,0 +1,28 @@
+{# A table with one row per purchase. Needs: purchases. Optional: without_supplier #}
+{% load northwind %}
+<table class="table table-striped table-hover datatable">
+    <thead class="table-dark">
+        <tr>
+            <th class="nowrap" data-priority="1">Purchase</th>
+            <th class="nowrap">Ordered</th>
+            {% if not without_supplier %}<th data-priority="1">Supplier</th>{% endif %}
+            <th class="nowrap" data-priority="2">Expected</th>
+            <th class="text-end">Units</th>
+            <th class="text-end">Received</th>
+            <th data-priority="1">Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for purchase in purchases %}
+        <tr>
+            <td><a href="{{ purchase.get_absolute_url }}">{{ purchase.pk }}</a></td>
+            <td>{{ purchase.ordered_on|day }}</td>
+            {% if not without_supplier %}<td class="text-break"><a href="{{ purchase.supplier.get_absolute_url }}">{{ purchase.supplier.company_name }}</a></td>{% endif %}
+            <td>{{ purchase.expected_on|day }}</td>
+            <td class="text-end">{{ purchase.units }}</td>
+            <td class="text-end">{{ purchase.units_received }}</td>
+            <td>{{ purchase.status|badge }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

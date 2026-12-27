@@ -2,20 +2,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from unittest import mock
 from urllib.parse import urljoin
 
 from django.contrib.auth.models import Group
 from django.db import connection
+from django.http import HttpResponse
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from account.urls import urlpatterns as account_addresses
+from stock.models import PurchaseLine
+from stock.services import ledger
+from stock.tests.factories import create_purchase
+from stock.urls import urlpatterns as stock_addresses
 
 from ..models import (
     CustomerDemographic,
     EmployeeTerritory,
+    Order,
+    Product,
     ProductList,
     ProductListEntry,
     Region,
@@ -36,24 +44,44 @@ from .factories import (
 )
 from .page_reader import read_files, read_links
 
+ALL_ROLES = ("Sales", "Purchasing", "Warehouse")
+
 PUBLIC_PAGES = {
     "home", "search", "products", "product", "suppliers", "supplier", "categories", "category",
     "shippers", "login", "logout", "sign-up",
 }
+PAGES_FOR_EVERY_ACCOUNT = {"password-change", *(page.name for page in account_addresses)}
 
 
 class AccessTest(TestCase):
-    def test_every_page_that_is_not_public_asks_a_visitor_to_sign_in(self):
-        members_only = [
-            page for page in main_addresses + account_addresses if page.name not in PUBLIC_PAGES
-        ]
-        self.assertGreater(len(members_only), 0)
-        for page in members_only:
+    def _answers(self, *, leave_out: set[str]) -> Iterator[tuple[str, HttpResponse]]:
+        """The address and the answer of every other page, opened and sent."""
+        for page in main_addresses + account_addresses + stock_addresses:
+            if page.name in leave_out:
+                continue
             address = reverse(page.name, kwargs=dict.fromkeys(page.pattern.converters, 1))
             for method in ("get", "post"):
                 with self.subTest(page=page.name, method=method):
-                    response = getattr(self.client, method)(address)
-                    self.assertRedirects(response, f"/login/?next={address}")
+                    yield address, getattr(self.client, method)(address)
+
+    def test_every_page_that_is_not_public_asks_a_visitor_to_sign_in(self):
+        for address, response in self._answers(leave_out=PUBLIC_PAGES):
+            self.assertRedirects(response, f"/login/?next={address}")
+
+    def test_an_account_can_not_open_the_pages_of_others(self):
+        ordinary = PUBLIC_PAGES | PAGES_FOR_EVERY_ACCOUNT
+        accounts = [
+            (create_user("someone", roles=()), ordinary),
+            (create_user("manager", roles=ALL_ROLES), ordinary | self._office_pages()),
+        ]
+        for account, own_pages in accounts:
+            self.client.force_login(account)
+            for _, response in self._answers(leave_out=own_pages):
+                self.assertEqual(response.status_code, 403, account)
+
+    @staticmethod
+    def _office_pages() -> set[str]:
+        return {page.name for page in main_addresses + stock_addresses}
 
 
 class LinksTest(TestCase):
@@ -62,7 +90,7 @@ class LinksTest(TestCase):
     @classmethod
     def setUpTestData(cls):
         create_sales()
-        cls.manager = create_user("manager", roles=("Sales", "Warehouse"))
+        cls.manager = create_user("manager", roles=ALL_ROLES)
         region = Region.objects.create(region_id=1, region_description="Eastern")
         territory = Territory.objects.create(
             territory_id="01581", territory_description="Westboro", region=region
@@ -70,6 +98,8 @@ class LinksTest(TestCase):
         EmployeeTerritory.objects.create(employee_id=1, territory=territory)
         favourites = ProductList.objects.create(user=cls.manager, name="Favourites")
         ProductListEntry.objects.create(product_list=favourites, product_id=1)
+        chai = Product.objects.get(pk=1)
+        cls.purchase = create_purchase({chai: 10})
 
     def _follow_all_links(self) -> dict[str, int]:
         """Every address that can be reached from the front page, with its answer."""
@@ -90,7 +120,18 @@ class LinksTest(TestCase):
         return answers
 
     def test_no_link_is_broken(self):
-        for user, pages in ((None, {"/products/4/", "/sign-up/"}), (self.manager, {"/orders/new/", "/orders/4/"})):
+        pages_to_find = [
+            (None, {"/products/4/", "/sign-up/"}),
+            (create_user(roles=()), {"/products/4/", "/account/product-lists/"}),
+            (
+                self.manager,
+                {
+                    "/orders/new/", "/orders/4/", "/products/1/stock/", "/purchases/new/2/",
+                    self.purchase.get_absolute_url(),
+                },
+            ),
+        ]
+        for user, pages in pages_to_find:
             with self.subTest(user=user):
                 if user:
                     self.client.force_login(user)
@@ -102,7 +143,7 @@ class LinksTest(TestCase):
         self.client.force_login(self.manager)
         files = {
             file
-            for page in ("/", "/orders/new/", "/statistics/", "/statistics/inventory/")
+            for page in ("/", "/orders/new/", "/statistics/", "/statistics/inventory/", "/products/1/stock/")
             for file in read_files(self.client.get(page))
         }
         self.assertIn("/static/charts.js", files)
@@ -117,21 +158,28 @@ class QueriesTest(TestCase):
         "/categories/1/", "/shippers/", "/search/?q=e", "/orders/", "/orders/1/", "/orders/new/",
         "/customers/", "/customers/ALFKI/", "/demographics/", "/employees/", "/employees/1/",
         "/organisation/", "/statistics/", "/account/product-lists/",
-        "/account/product-lists/list-details/1/",
+        "/account/product-lists/list-details/1/", "/", "/purchases/", "/purchases/what-to-buy/",
+        "/purchases/new/1/", "/products/1/stock/",
     )
 
     @classmethod
     def setUpTestData(cls):
         create_sales()
-        cls.manager = create_user("manager", roles=("Sales", "Warehouse"))
+        cls.manager = create_user("manager", roles=ALL_ROLES)
         cls.region = Region.objects.create(region_id=1, region_description="Eastern")
         cls.product_list = ProductList.objects.create(product_list_id=1, user=cls.manager, name="First")
+        cls.chai = Product.objects.get(pk=1)
+        cls.purchase = create_purchase({cls.chai: 10})
         cls._add_rows("1")
 
     @classmethod
     def _add_rows(cls, number: str) -> None:
         """One more of everything, next to what is there already."""
         product = create_product(product_name=f"Gelée {number}", supplier=create_supplier())
+        create_product(product_name=f"Gumbo {number}", supplier_id=1, units_in_stock=0)
+        create_purchase({product: 10, cls.chai: 10})
+        PurchaseLine.objects.create(purchase=cls.purchase, product=product, quantity=5)
+        ledger.count_stock(cls.chai.pk, int(number), counted_by=cls.manager)
         customer = create_customer(customer_id=f"NEW{number}")
         team_member = create_employee(reports_to_id=1)
         for buyer in (customer.pk, "ALFKI"):
@@ -146,17 +194,20 @@ class QueriesTest(TestCase):
         CustomerDemographic.objects.create(customer_type_id=number)
         ProductListEntry.objects.create(product_list=cls.product_list, product=product)
         ProductList.objects.create(user=cls.manager, name=f"Another {number}")
+        create_line(Order.objects.get(pk=3), product)
 
     def _count_queries(self) -> dict[str, int]:
+        """The number of queries for each page, by address."""
+        reports = (reverse(report.url_name) for report in REPORTS)
+        self.client.force_login(self.manager)
         counts = {}
-        for address in (*self.PAGES, *(reverse(report.url_name) for report in REPORTS)):
+        for address in (*self.PAGES, *reports, self.purchase.get_absolute_url()):
             with CaptureQueriesContext(connection) as queries:
                 self.assertEqual(self.client.get(address).status_code, 200)
             counts[address] = len(queries)
         return counts
 
     def test_more_rows_do_not_mean_more_queries(self):
-        self.client.force_login(self.manager)
         before = self._count_queries()
         self._add_rows("2")
         self._add_rows("3")
@@ -188,12 +239,23 @@ class RolesTest(TestCase):
         return set(Group.objects.get(name=role).permissions.values_list("codename", flat=True))
 
     def test_the_roles_are_there_from_the_start(self):
-        self.assertEqual(self._permissions("Sales"), {"add_placedorder", "delete_placedorder"})
-        self.assertEqual(self._permissions("Warehouse"), {"change_placedorder"})
+        roles = {
+            "Office": {"view_order"},
+            "Sales": {"view_order", "add_placedorder", "delete_placedorder"},
+            "Purchasing": {"view_order", "add_purchase", "delete_purchase"},
+            "Warehouse": {
+                "view_order", "change_placedorder", "change_purchase", "add_stockmovement",
+            },
+        }
+        for role, permissions in roles.items():
+            with self.subTest(role=role):
+                self.assertEqual(self._permissions(role), permissions)
 
     def test_an_update_keeps_what_an_administrator_changed(self):
-        Group.objects.get(name="Sales").permissions.get(codename="delete_placedorder").group_set.clear()
-        Group.objects.get(name="Warehouse").delete()
+        Group.objects.get(name="Warehouse").permissions.get(codename="change_purchase").group_set.clear()
+        Group.objects.get(name="Office").delete()
         create_roles(using="default")
-        self.assertEqual(self._permissions("Sales"), {"add_placedorder"})
-        self.assertEqual(self._permissions("Warehouse"), {"change_placedorder"})
+        self.assertEqual(
+            self._permissions("Warehouse"), {"view_order", "change_placedorder", "add_stockmovement"}
+        )
+        self.assertEqual(self._permissions("Office"), {"view_order"})
